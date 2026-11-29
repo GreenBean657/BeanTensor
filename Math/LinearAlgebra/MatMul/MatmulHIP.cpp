@@ -2,11 +2,12 @@
  * @file MatmulHIP.cpp
  * @author GreenBean
  * @brief HIP backend for matmul.
- * @version 0.1.1
+ * @version 0.1.2
  * @date 2026-10-18
  */
 #include <cstdint>
 #include <limits>
+#include <mutex>
 #include <type_traits>
 
 #include <rocblas/rocblas.h>
@@ -41,6 +42,20 @@ namespace BeanTensor::Tensors::detail {
                 return h;
             }();
             return handle;
+        }
+
+        /**
+         * rocBLAS handles are not safe for concurrent host-side use, and
+         * matmul_gpu() enqueues GEMMs onto the global CPU pool, so two pool
+         * workers could otherwise drive the shared handle at once. The lock is
+         * held across every rocBLAS call in this file, never across a wait.
+         * Mirrors the cuBLAS mutex in MatmulCUDA.cu.
+         * @brief Mutex serializing host-side use of the shared rocBLAS handle.
+         * @return The process-wide handle mutex.
+         */
+        [[nodiscard]] std::mutex& rocblas_handle_mutex() {
+            static std::mutex m;
+            return m;
         }
 
         /**
@@ -195,6 +210,7 @@ namespace BeanTensor::Tensors::detail {
         __host__ void launch_gemm_rocblas(const void* a_data, const void* b_data, void* c_data,
                                  const size_t batch, const size_t m, const size_t k, const size_t n, const DataTypes::DType dtype) {
             const auto handle = get_rocblas_handle();
+            const auto lock = std::lock_guard{rocblas_handle_mutex()};
             const auto blas_m = static_cast<int32_t>(n);
             const auto blas_n = static_cast<int32_t>(m);
             const auto blas_k = static_cast<int32_t>(k);
@@ -413,6 +429,7 @@ namespace BeanTensor::Tensors::detail {
             constexpr float32_t alpha = 1.0f;
             constexpr float32_t beta = 0.0f;
             constexpr auto lane_type = std::is_same_v<H, float16_t> ? rocblas_datatype_f16_r : rocblas_datatype_bf16_r;
+            const auto lock = std::lock_guard{rocblas_handle_mutex()};
             ROCBLAS_CHECK_ERROR(rocblas_gemm_strided_batched_ex(get_rocblas_handle(), rocblas_operation_none, rocblas_operation_none,
                                                                 static_cast<int32_t>(n), static_cast<int32_t>(m), static_cast<int32_t>(k), &alpha,
                                                                 b_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(k * n),

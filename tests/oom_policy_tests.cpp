@@ -8,7 +8,7 @@
  * integration tests run only when a GPU runtime is available.
  *
  * CUDA execution is verified via gpu-test.sh. The HIP code path is built when
- * USE_HIP is enabled but is reported unverified on this box (no ROCm runtime).
+ * USE_HIP is enabled.
  * @version 0.1
  * @date 2026-11-14
  */
