@@ -917,6 +917,53 @@ class GpuUtilTest(unittest.TestCase):
         self.assertIsNone(btui._gpu_utilization())
 
 
+class KeysFileGrammarTest(unittest.TestCase):
+    """parse_keys enforces its documented grammar strictly and rejects
+    everything else with line-number-only errors that never echo the
+    offending content back — the keys file may be attacker-influenced, and
+    an error channel that reflects its bytes would be a read oracle."""
+
+    def test_valid_grammar_parses(self):
+        events = btui.parse_keys(
+            "# comment\n"
+            "\n"
+            "r\n"
+            "ENTER\n"
+            "TYPE:Linear\n"
+            "SET:lr=0.001\n"
+            "SET:csv_path=/tmp/data.csv\n"
+        )
+        self.assertEqual(events, ["r", "ENTER", *"Linear",
+                                  ("SET", "lr", "0.001"),
+                                  ("SET", "csv_path", "/tmp/data.csv")])
+
+    def test_overlong_type_rejected(self):
+        with self.assertRaises(ValueError) as ctx:
+            btui.parse_keys("TYPE:" + "x" * (btui.KEYS_TYPE_MAX + 1))
+        self.assertNotIn("x" * 8, str(ctx.exception))
+
+    def test_non_ascii_rejected(self):
+        with self.assertRaises(ValueError) as ctx:
+            btui.parse_keys("TYPE:café")
+        self.assertNotIn("café", str(ctx.exception))
+
+    def test_bad_slug_rejected(self):
+        with self.assertRaises(ValueError) as ctx:
+            btui.parse_keys("SET:Bad Slug!=1")
+        self.assertNotIn("Bad Slug", str(ctx.exception))
+
+    def test_unrecognized_line_rejected_without_echo(self):
+        secret = "root:$6$rounds=656000$salt:hash-body"
+        with self.assertRaises(ValueError) as ctx:
+            btui.parse_keys(secret)
+        self.assertNotIn(secret, str(ctx.exception))
+        self.assertNotIn("salt", str(ctx.exception))
+
+    def test_set_value_cap(self):
+        with self.assertRaises(ValueError):
+            btui.parse_keys("SET:lr=" + "9" * (btui.KEYS_SET_VALUE_MAX + 1))
+
+
 class GilReleaseHeartbeatTest(unittest.TestCase):
     """The blocking bindings (item/evaluate/to_numpy/write_numpy) drop the
     GIL across their sync regions, so a polling thread stays responsive

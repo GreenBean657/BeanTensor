@@ -1110,29 +1110,64 @@ def _dgraph(values, height):
     return rows
 
 
+# Headless keys-file grammar limits. The file drives the UI, so anything
+# outside this grammar is rejected before dispatch — and rejections never
+# reflect the offending line back (the file may be attacker-influenced, and
+# an error channel that echoes its bytes would be a read oracle).
+KEYS_KEY_NAMES = frozenset({"UP", "DOWN", "LEFT", "RIGHT", "TAB", "ENTER",
+                            "ESC", "BACKSPACE"})
+KEYS_TYPE_MAX = 80
+KEYS_SET_VALUE_MAX = 160
+KEYS_SLUG_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789_-")
+
+
+def _keys_slug_ok(slug):
+    return bool(slug) and len(slug) <= 32 and all(c in KEYS_SLUG_CHARS for c in slug)
+
+
 def parse_keys(text):
     """Parse a headless keys file into input events.
 
     One event per line; blank lines and #-comments are skipped. "TYPE:<txt>"
     expands to one character event per character. "SET:<slug>=<value>" is a
     config directive routed through the same validators as the forms. Any
-    other line is a key name ("DOWN", "ENTER", "TAB", "ESC", "BACKSPACE") or
-    a single character ("r", "q", ...).
+    other line must be a known key name ("DOWN", "ENTER", "TAB", "ESC",
+    "BACKSPACE") or a single printable character ("r", "q", ...). The grammar
+    is strict: TYPE/SET payloads must be printable ASCII within the length
+    caps, slugs are [a-z0-9_-] up to 32 chars, and every other line is
+    rejected with a line-number-only error that never echoes file content.
     """
+
+    def printable_ascii(s):
+        return s.isascii() and s.isprintable()
+
     events = []
-    for raw in text.splitlines():
+    for line_number, raw in enumerate(text.splitlines(), start=1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
         if line.startswith("TYPE:"):
-            events.extend(line[len("TYPE:"):])
+            payload = line[len("TYPE:"):]
+            if len(payload) > KEYS_TYPE_MAX or not printable_ascii(payload):
+                raise ValueError(
+                    f"keys file line {line_number}: TYPE payload must be "
+                    f"printable ASCII of at most {KEYS_TYPE_MAX} characters")
+            events.extend(payload)
         elif line.startswith("SET:"):
             slug, sep, value = line[len("SET:"):].partition("=")
-            if not sep:
-                raise ValueError(f"bad SET line (want SET:slug=value): {raw!r}")
-            events.append(("SET", slug.strip(), value.strip()))
-        else:
+            slug = slug.strip()
+            value = value.strip()
+            if (not sep or not _keys_slug_ok(slug)
+                    or len(value) > KEYS_SET_VALUE_MAX
+                    or not printable_ascii(value)):
+                raise ValueError(
+                    f"keys file line {line_number}: bad SET line "
+                    f"(want SET:slug=value)")
+            events.append(("SET", slug, value))
+        elif line in KEYS_KEY_NAMES or (len(line) == 1 and printable_ascii(line)):
             events.append(line)
+        else:
+            raise ValueError(f"keys file line {line_number}: unrecognized key event")
     return events
 
 
@@ -2402,8 +2437,15 @@ def run_headless(keys_path, data_dir="datasets/mnist", rows=34, cols=110):
     """
     screen = BufferScreen(rows, cols)
     app = BtuiApp(screen, data_dir=data_dir)
-    with open(keys_path, "r", encoding="utf-8") as fh:
-        events = parse_keys(fh.read())
+    try:
+        with open(keys_path, "r", encoding="utf-8") as fh:
+            events = parse_keys(fh.read())
+    except ValueError as exc:
+        # A rejected keys file must not leak its own bytes through the
+        # error channel; the message carries only line numbers and the
+        # static grammar description.
+        app.shutdown()
+        return 1, f"invalid keys file: {exc}\n"
     app.redraw()
     idx = 0
     while not app.quit_requested:
