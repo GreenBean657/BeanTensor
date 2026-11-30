@@ -20,6 +20,7 @@
 
 #include <cuda_fp16.h>
 #include <cuda_bf16.h>
+#include "Intrinsics/Compat/DeviceStd.h"
 
 
 namespace BeanTensor::Tensors::detail::gpu {
@@ -115,11 +116,11 @@ __global__ void impli_gpu_set_static_val_unpacked(Ptr* __restrict__ ptr, const s
         template<typename T>
         __device__ __forceinline__ T ldg_load(const T* __restrict__ p) {
             if constexpr (std::is_trivially_copyable_v<T> && sizeof(T) == 2) {
-                return __builtin_bit_cast(T, __ldg(reinterpret_cast<const uint16_t*>(p)));
+                return bt_dev_std::bit_cast<T>(__ldg(reinterpret_cast<const uint16_t*>(p)));
             } else if constexpr (std::is_trivially_copyable_v<T> && sizeof(T) == 4) {
-                return __builtin_bit_cast(T, __ldg(reinterpret_cast<const uint32_t*>(p)));
+                return bt_dev_std::bit_cast<T>(__ldg(reinterpret_cast<const uint32_t*>(p)));
             } else if constexpr (std::is_trivially_copyable_v<T> && sizeof(T) == 8) {
-                return __builtin_bit_cast(T, __ldg(reinterpret_cast<const uint64_t*>(p)));
+                return bt_dev_std::bit_cast<T>(__ldg(reinterpret_cast<const uint64_t*>(p)));
             } else {
                 return *p;
             }
@@ -520,7 +521,7 @@ __global__ void impli_gpu_set_static_val_unpacked(Ptr* __restrict__ ptr, const s
                 return __halves2bfloat162(lo, hi);
             } else {
                 static_assert(dependent_false_v<Dst>, "pack_lanes requires a packed type");
-                __builtin_unreachable();
+                BT_UNREACHABLE();
             }
         }
 

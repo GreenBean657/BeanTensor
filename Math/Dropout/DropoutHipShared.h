@@ -14,6 +14,7 @@
 #include <hip/hip_bf16.h>
 
 #include "Tensor/DTypes.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail::dropout_gpu {
 
@@ -40,10 +41,10 @@ namespace BeanTensor::Tensors::detail::dropout_gpu {
      */
     __device__ __forceinline__ bfloat16_t dev_narrow_bf16(const float32_t f) {
         if (
-            const auto bits = __builtin_bit_cast(uint32_t, f);
+            const auto bits = bt_dev_std::bit_cast<uint32_t>(f);
             (bits & 0x7F800000u) == 0u
             ) {
-            return __float2bfloat16(__builtin_bit_cast(float32_t, bits & 0x80000000u)); // RNE
+            return __float2bfloat16(bt_dev_std::bit_cast<float32_t>(bits & 0x80000000u)); // RNE
         }
         return __float2bfloat16(f); // RNE
     }

@@ -24,6 +24,7 @@
 #include "Helpers/CPUThreading.h"
 #include "Helpers/Hardware.h"
 #include "Intrinsics/Native/DTypeConversions.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail {
     using namespace optimization_shared;
@@ -105,7 +106,7 @@ namespace BeanTensor::Tensors::detail {
             const auto hi = static_cast<float64_t>(std::numeric_limits<T>::max());
             for (auto i = begin; i < end; ++i) {
                 const auto upd = std::fma(-lr, static_cast<float64_t>(g[i]), static_cast<float64_t>(w[i]));
-                if (__builtin_isnan(upd)) {
+                if (bt_dev_std::isnan(upd)) {
                     continue;
                 }
                 if (upd <= lo) {
@@ -139,7 +140,7 @@ namespace BeanTensor::Tensors::detail {
              */
             const auto lane_step = [lr](const int8_t w_lane, const int8_t g_lane) {
                 const auto upd = std::fma(-lr, static_cast<float64_t>(g_lane), static_cast<float64_t>(w_lane));
-                if (__builtin_isnan(upd)) {
+                if (bt_dev_std::isnan(upd)) {
                     return w_lane;
                 }
                 if (upd <= -8.0) {

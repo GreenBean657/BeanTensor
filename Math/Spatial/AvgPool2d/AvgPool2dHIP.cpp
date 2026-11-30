@@ -20,6 +20,7 @@
 #include "Tensor/Tensor.h"
 
 #include "Helpers/CPUThreading.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail {
     using namespace spatial_gpu;
@@ -127,7 +128,7 @@ namespace BeanTensor::Tensors::detail {
         __device__ __forceinline__ T narrow_mean_int(const float64_t v) {
             const auto lo = integer_min_f64<T>();
             const auto hi = integer_max_f64<T>();
-            if (__builtin_isnan(v)) {
+            if (bt_dev_std::isnan(v)) {
                 return T{0};
             }
             if (v <= lo) {

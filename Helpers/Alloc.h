@@ -7,15 +7,23 @@
  * aligned_alloc(64, odd_size) aborts under TSAN before tests even start.
  * All project CPU buffers must be allocated through bt_aligned_alloc, which
  * rounds the size up to a 64-byte multiple so the C11 contract always holds.
- * Freeing stays std::free. Raw aligned_alloc is banned project-wide and
- * enforced by Verifications/aligned_alloc_banned.sh.
- * @version 0.1
- * @date 2026-10-25
+ * Raw aligned_alloc is banned project-wide and enforced by
+ * Verifications/aligned_alloc_banned.sh.
+ *
+ * Portability: MSVC has no C11 aligned_alloc; its _aligned_malloc carries the
+ * same contract but MUST be paired with _aligned_free. Freeing therefore goes
+ * through bt_aligned_free on every platform so call sites stay portable.
+ * @version 0.2
+ * @date 2026-11-30
  */
 #pragma once
 
 #include <cstddef>
 #include <cstdlib>
+
+#if defined(_MSC_VER)
+#include <malloc.h>
+#endif
 
 /**
  * Allocate a 64-byte-aligned CPU buffer of at least `bytes` bytes.
@@ -27,5 +35,25 @@
  * failure. Never returns nullptr for bytes == 0.
  */
 [[nodiscard]] inline void* bt_aligned_alloc(const size_t bytes) noexcept {
+#if defined(_MSC_VER)
+    // _aligned_malloc(size, alignment) - argument order is the reverse of the
+    // C11 call, and the size need not be an alignment multiple; round anyway
+    // so both funnels hand out identical layouts.
+    return _aligned_malloc(((bytes + 63) / 64) * 64, 64);
+#else
     return std::aligned_alloc(64, ((bytes + 63) / 64) * 64);
+#endif
+}
+
+/**
+ * Release a buffer from bt_aligned_alloc. nullptr is allowed.
+ * @brief Free a bt_aligned_alloc buffer.
+ * @param p Buffer pointer (or nullptr).
+ */
+inline void bt_aligned_free(void* const p) noexcept {
+#if defined(_MSC_VER)
+    _aligned_free(p);
+#else
+    std::free(p);
+#endif
 }

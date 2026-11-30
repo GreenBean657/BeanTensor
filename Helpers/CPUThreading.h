@@ -26,6 +26,7 @@
 
 #include "Helpers/Errors.h"
 #include "Helpers/Hardware.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 #if defined(__linux__)
 #include <pthread.h>
@@ -840,7 +841,7 @@ namespace BeanTensor::Threading {
         // My IDE believes the first pass instead of watching for the second, and marks this criteria as reached.
         // This branch is dead, but present to prevent errors from a function appearing to auto-cast throw.
         // Edit the middle defined statement to modify this function.
-        __builtin_unreachable();
+        BT_UNREACHABLE();
 #elif __cpp_threadsafe_static_init
         // Never compile host code with -fno-threadsafe-statics
         // NOLINTNEXTLINE(bugprone-dynamic-static-initializers)

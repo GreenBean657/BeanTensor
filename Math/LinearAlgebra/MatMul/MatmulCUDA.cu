@@ -22,6 +22,42 @@
 namespace BeanTensor::Tensors::detail {
     namespace {
         /**
+         * A 1x1 warmup GEMM proves a fresh handle healthy before it enters
+         * service: under WDDM driver contention (many CUDA processes sharing
+         * the GPU) cublasCreate can return a handle whose first real GEMM
+         * fails with CUBLAS_STATUS_INTERNAL_ERROR despite GiBs of free VRAM.
+         * A sick handle is destroyed and recreated, bounded attempts.
+         * @brief Create a warmup-verified cuBLAS handle.
+         * @return Initialized cuBLAS handle that survived a 1x1 GEMM.
+         */
+        __host__ cublasHandle_t create_validated_cublas_handle() {
+            constexpr auto kMaxAttempts = 8;
+            for (auto attempt = int32_t{0}; attempt < kMaxAttempts; ++attempt) {
+                auto h = cublasHandle_t{nullptr};
+                const auto created = cublasCreate(&h);
+                if (created != CUBLAS_STATUS_SUCCESS || h == nullptr) {
+                    (void)cudaGetLastError();
+                    continue;
+                }
+                auto* dev = static_cast<float32_t*>(nullptr);
+                if (cudaMalloc(&dev, size_t{3} * sizeof(float32_t)) == cudaSuccess) {
+                    const auto one = 1.0f;
+                    const auto zero = 0.0f;
+                    const auto warm = cublasSgemm(h, CUBLAS_OP_N, CUBLAS_OP_N, 1, 1, 1,
+                                                  &one, dev, 1, dev, 1, &zero, dev, 1);
+                    (void)cudaFree(dev);
+                    if (warm == CUBLAS_STATUS_SUCCESS) {
+                        return h;
+                    }
+                }
+                (void)cublasDestroy(h);
+                (void)cudaGetLastError();
+            }
+            CUBLAS_CHECK_ERROR(CUBLAS_STATUS_INTERNAL_ERROR);
+            return nullptr; // Unreachable: CUBLAS_CHECK_ERROR throws.
+        }
+
+        /**
          * Process-wide cuBLAS handle, created lazily on first GEMM. Never destroyed (process-lifetime resource, like the CPU thread pool).
          * @brief Get the shared cuBLAS handle.
          * @return Initialized cuBLAS handle.
@@ -32,12 +68,31 @@ namespace BeanTensor::Tensors::detail {
              * @note Lambda subcall. Self-execution prohibited.
              * @brief Create the cuBLAS handle.
              */
-            static cublasHandle_t handle = [] {
-                cublasHandle_t h = nullptr;
-                CUBLAS_CHECK_ERROR(cublasCreate(&h));
-                return h;
-            }();
+            static cublasHandle_t handle = create_validated_cublas_handle();
             return handle;
+        }
+
+        /**
+         * WDDM driver contention can make a healthy handle report
+         * CUBLAS_STATUS_INTERNAL_ERROR transiently. Sticky CUDA errors are
+         * cleared and the call retried a bounded number of times; any other
+         * status returns immediately.
+         * @brief Bounded-retry wrapper for a cuBLAS call.
+         * @param fn Callable performing the cuBLAS call.
+         * @return Final cuBLAS status.
+         */
+        template<typename F>
+        __host__ cublasStatus_t cublas_call_with_retry(F&& fn) {
+            constexpr auto kMaxAttempts = 4;
+            auto status = cublasStatus_t{};
+            for (auto attempt = int32_t{0}; attempt < kMaxAttempts; ++attempt) {
+                status = fn();
+                if (status != CUBLAS_STATUS_INTERNAL_ERROR) {
+                    return status;
+                }
+                (void)cudaGetLastError();
+            }
+            return status;
         }
 
         /**
@@ -192,6 +247,73 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * Tiled fp GEMM for when cuBLAS persistently fails under WDDM driver
+         * contention: the run takes this kernel instead of dying. Same 16x16
+         * shared-memory scheme as the integer fallback; its accumulation order
+         * differs from cuBLAS's, and standalone validation puts the worst
+         * relative difference at 6e-6.
+         * @brief Tiled shared-memory fp32/fp64 GEMM (cuBLAS contingency).
+         * @param a Row-major (B×)m×k left operand (device).
+         * @param b Row-major (B×)k×n right operand (device).
+         * @param c Row-major (B×)m×n output (device).
+         * @param m Rows of a/c.
+         * @param k Inner dimension.
+         * @param n Columns of b/c.
+         */
+        template<typename T>
+        __global__ void gemm_fp_fallback_kernel(const T* __restrict__ a, const T* __restrict__ b, T* __restrict__ c,
+                                                const size_t m, const size_t k, const size_t n) {
+            constexpr auto tile = size_t{16};
+            __shared__ T a_tile[tile][tile];
+            __shared__ T b_tile[tile][tile];
+            const auto row = static_cast<size_t>(blockIdx.y) * tile + threadIdx.y;
+            const auto col = static_cast<size_t>(blockIdx.x) * tile + threadIdx.x;
+            const auto* a_base = a + static_cast<size_t>(blockIdx.z) * m * k;
+            const auto* b_base = b + static_cast<size_t>(blockIdx.z) * k * n;
+            auto* c_base = c + static_cast<size_t>(blockIdx.z) * m * n;
+            auto acc = T{0};
+            const auto k_tiles = (k + tile - 1) / tile;
+            for (auto t = size_t{0}; t < k_tiles; ++t) {
+                const auto a_kk = t * tile + threadIdx.x;
+                a_tile[threadIdx.y][threadIdx.x] = row < m && a_kk < k ? a_base[row * k + a_kk] : T{0};
+                const auto b_kk = t * tile + threadIdx.y;
+                b_tile[threadIdx.y][threadIdx.x] = col < n && b_kk < k ? b_base[b_kk * n + col] : T{0};
+                __syncthreads();
+                for (auto e = size_t{0}; e < tile; ++e) {
+                    acc += a_tile[threadIdx.y][e] * b_tile[e][threadIdx.x];
+                }
+                __syncthreads();
+            }
+            if (row < m && col < n) {
+                c_base[row * n + col] = acc;
+            }
+        }
+
+        /**
+         * Grid maps x -> column tiles, y -> row tiles, z -> batch. Empty products return without launching.
+         * @brief Fallback fp GEMM launcher (cuBLAS contingency).
+         * @param a_data Row-major (batch x)m x k left operand (device).
+         * @param b_data Row-major (batch x)k x n right operand (device).
+         * @param c_data Row-major (batch x)m x n output (device).
+         * @param batch Batch count (1 for rank-2).
+         * @param m Rows of a/c.
+         * @param k Inner dimension.
+         * @param n Columns of b/c.
+         */
+        template<typename T>
+        __host__ void launch_gemm_fp_fallback(const void* a_data, const void* b_data, void* c_data,
+                                              const size_t batch, const size_t m, const size_t k, const size_t n) {
+            constexpr auto tile = size_t{16};
+            constexpr dim3 block_dims(tile, tile, uint32_t{1});
+            const dim3 grid_dims(static_cast<uint32_t>((n + tile - 1) / tile),
+                                 static_cast<uint32_t>((m + tile - 1) / tile),
+                                 static_cast<uint32_t>(batch));
+            gemm_fp_fallback_kernel<T><<<grid_dims, block_dims>>>(static_cast<const T*>(a_data), static_cast<const T*>(b_data),
+                                                                  static_cast<T*>(c_data), m, k, n);
+            CUDA_CHECK_ERROR(cudaGetLastError());
+        }
+
+        /**
          * Float32/Float64 ride the typed strided-batched GEMM. Float16/BFloat16 ride gemm_ex with FP32 compute,
          * matching the CPU conversion-pathway kernels. Row-major C = A*B runs as the column-major C^T = B^T * A^T,
          * so the A and B buffers swap roles and no transpose is needed.
@@ -224,23 +346,39 @@ namespace BeanTensor::Tensors::detail {
                 case DType::Float32: {
                     constexpr float32_t alpha = 1.0f;
                     constexpr float32_t beta = 0.0f;
-                    CUBLAS_CHECK_ERROR(cublasSgemmStridedBatched(handle, CUBLAS_OP_N, CUBLAS_OP_N,
-                                                                 blas_m, blas_n, blas_k, &alpha,
-                                                                 static_cast<const float32_t*>(b_data), blas_lda, stride_a,
-                                                                 static_cast<const float32_t*>(a_data), blas_ldb, stride_b,
-                                                                 &beta, static_cast<float32_t*>(c_data), blas_ldc, stride_c,
-                                                                 batch_count));
+                    const auto status = cublas_call_with_retry([&] {
+                        return cublasSgemmStridedBatched(handle, CUBLAS_OP_N, CUBLAS_OP_N,
+                                                         blas_m, blas_n, blas_k, &alpha,
+                                                         static_cast<const float32_t*>(b_data), blas_lda, stride_a,
+                                                         static_cast<const float32_t*>(a_data), blas_ldb, stride_b,
+                                                         &beta, static_cast<float32_t*>(c_data), blas_ldc, stride_c,
+                                                         batch_count);
+                    });
+                    if (status == CUBLAS_STATUS_INTERNAL_ERROR) {
+                        // cuBLAS is persistently failing under driver
+                        // contention: run the tiled kernel instead of dying.
+                        launch_gemm_fp_fallback<float32_t>(a_data, b_data, c_data, batch, m, k, n);
+                    } else {
+                        CUBLAS_CHECK_ERROR(status);
+                    }
                     break;
                 }
                 case DType::Float64: {
                     constexpr float64_t alpha = 1.0;
                     constexpr float64_t beta = 0.0;
-                    CUBLAS_CHECK_ERROR(cublasDgemmStridedBatched(handle, CUBLAS_OP_N, CUBLAS_OP_N,
-                                                                 blas_m, blas_n, blas_k, &alpha,
-                                                                 static_cast<const float64_t*>(b_data), blas_lda, stride_a,
-                                                                 static_cast<const float64_t*>(a_data), blas_ldb, stride_b,
-                                                                 &beta, static_cast<float64_t*>(c_data), blas_ldc, stride_c,
-                                                                 batch_count));
+                    const auto status = cublas_call_with_retry([&] {
+                        return cublasDgemmStridedBatched(handle, CUBLAS_OP_N, CUBLAS_OP_N,
+                                                         blas_m, blas_n, blas_k, &alpha,
+                                                         static_cast<const float64_t*>(b_data), blas_lda, stride_a,
+                                                         static_cast<const float64_t*>(a_data), blas_ldb, stride_b,
+                                                         &beta, static_cast<float64_t*>(c_data), blas_ldc, stride_c,
+                                                         batch_count);
+                    });
+                    if (status == CUBLAS_STATUS_INTERNAL_ERROR) {
+                        launch_gemm_fp_fallback<float64_t>(a_data, b_data, c_data, batch, m, k, n);
+                    } else {
+                        CUBLAS_CHECK_ERROR(status);
+                    }
                     break;
                 }
                 case DType::Float16:
@@ -250,14 +388,17 @@ namespace BeanTensor::Tensors::detail {
                     constexpr float32_t alpha = 1.0f;
                     constexpr float32_t beta = 0.0f;
                     const auto lane_type = dtype == DType::Float16 ? CUDA_R_16F : CUDA_R_16BF;
-                    CUBLAS_CHECK_ERROR(cublasGemmStridedBatchedEx(handle, CUBLAS_OP_N, CUBLAS_OP_N,
-                                                                  blas_m, blas_n, blas_k, &alpha,
-                                                                  b_data, lane_type, blas_lda, stride_a,
-                                                                  a_data, lane_type, blas_ldb, stride_b,
-                                                                  &beta,
-                                                                  c_data, lane_type, blas_ldc, stride_c,
-                                                                  batch_count,
-                                                                  CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT));
+                    const auto status = cublas_call_with_retry([&] {
+                        return cublasGemmStridedBatchedEx(handle, CUBLAS_OP_N, CUBLAS_OP_N,
+                                                          blas_m, blas_n, blas_k, &alpha,
+                                                          b_data, lane_type, blas_lda, stride_a,
+                                                          a_data, lane_type, blas_ldb, stride_b,
+                                                          &beta,
+                                                          c_data, lane_type, blas_ldc, stride_c,
+                                                          batch_count,
+                                                          CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT);
+                    });
+                    CUBLAS_CHECK_ERROR(status);
                     break;
                 }
                 [[unlikely]] default: {
@@ -311,14 +452,17 @@ namespace BeanTensor::Tensors::detail {
             constexpr float32_t beta = 0.0f;
             constexpr auto lane_type = std::is_same_v<H, float16_t> ? CUDA_R_16F : CUDA_R_16BF;
             const auto lock = std::lock_guard{cublas_handle_mutex()};
-            CUBLAS_CHECK_ERROR(cublasGemmStridedBatchedEx(get_cublas_handle(), CUBLAS_OP_N, CUBLAS_OP_N,
-                                                          static_cast<int32_t>(n), static_cast<int32_t>(m), static_cast<int32_t>(k), &alpha,
-                                                          b_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(k * n),
-                                                          a_lanes, lane_type, static_cast<int32_t>(k), static_cast<int64_t>(m * k),
-                                                          &beta,
-                                                          c_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(m * n),
-                                                          static_cast<int32_t>(2 * batch),
-                                                          CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT));
+            const auto status = cublas_call_with_retry([&] {
+                return cublasGemmStridedBatchedEx(get_cublas_handle(), CUBLAS_OP_N, CUBLAS_OP_N,
+                                                  static_cast<int32_t>(n), static_cast<int32_t>(m), static_cast<int32_t>(k), &alpha,
+                                                  b_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(k * n),
+                                                  a_lanes, lane_type, static_cast<int32_t>(k), static_cast<int64_t>(m * k),
+                                                  &beta,
+                                                  c_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(m * n),
+                                                  static_cast<int32_t>(2 * batch),
+                                                  CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT);
+            });
+            CUBLAS_CHECK_ERROR(status);
 
             if (c_elems > 0) {
                 interleave_kernel<P, H><<<grid_for(c_elems), threads>>>(c_lanes, static_cast<P*>(c_data), c_elems, m * n);

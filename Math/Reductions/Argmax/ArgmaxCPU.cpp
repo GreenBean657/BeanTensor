@@ -21,6 +21,7 @@
 #include "Helpers/CPUThreading.h"
 #include "Helpers/Hardware.h"
 #include "Intrinsics/Native/DTypeConversions.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail {
     using namespace reductions_shared;
@@ -35,10 +36,10 @@ namespace BeanTensor::Tensors::detail {
          * @return T/F - the candidate should replace the incumbent.
          */
         [[nodiscard]] bool key_better(const float64_t cand, const float64_t best) {
-            if (__builtin_isnan(cand)) {
-                return !__builtin_isnan(best);
+            if (bt_dev_std::isnan(cand)) {
+                return !bt_dev_std::isnan(best);
             }
-            return !__builtin_isnan(best) && cand > best;
+            return !bt_dev_std::isnan(best) && cand > best;
         }
 
         /**

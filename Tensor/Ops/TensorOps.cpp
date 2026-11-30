@@ -115,11 +115,11 @@ namespace BeanTensor::Tensors::detail::gpu {
         template<typename T>
         __device__ __forceinline__ T ldg_load(const T* __restrict__ p) {
             if constexpr (std::is_trivially_copyable_v<T> && sizeof(T) == 2) {
-                return __builtin_bit_cast(T, __ldg(reinterpret_cast<const uint16_t*>(p)));
+                return bt_dev_std::bit_cast<T>(__ldg(reinterpret_cast<const uint16_t*>(p)));
             } else if constexpr (std::is_trivially_copyable_v<T> && sizeof(T) == 4) {
-                return __builtin_bit_cast(T, __ldg(reinterpret_cast<const uint32_t*>(p)));
+                return bt_dev_std::bit_cast<T>(__ldg(reinterpret_cast<const uint32_t*>(p)));
             } else if constexpr (std::is_trivially_copyable_v<T> && sizeof(T) == 8) {
-                return __builtin_bit_cast(T, __ldg(reinterpret_cast<const uint64_t*>(p)));
+                return bt_dev_std::bit_cast<T>(__ldg(reinterpret_cast<const uint64_t*>(p)));
             } else {
                 return *p;
             }
@@ -522,7 +522,7 @@ namespace BeanTensor::Tensors::detail::gpu {
                 return __halves2bfloat162(lo, hi);
             } else {
                 static_assert(dependent_false_v<Dst>, "pack_lanes requires a packed type");
-                __builtin_unreachable();
+                BT_UNREACHABLE();
             }
         }
 
@@ -1073,3 +1073,4 @@ namespace BeanTensor::Tensors::detail {
 #endif
 
 #include "TensorOps.hpp"
+#include "Intrinsics/Compat/DeviceStd.h"

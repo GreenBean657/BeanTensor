@@ -15,6 +15,7 @@
 
 #include "Helpers/Hardware.h"
 #include "Intrinsics/Native/DTypeConversions.h"
+#include "Intrinsics/Compat/MsvcIsaDefs.h"
 
 namespace BeanTensor::Math::LinearAlgebra {
     /**
@@ -318,7 +319,7 @@ namespace BeanTensor::Math::LinearAlgebra {
          * @note Lambda subcall. Self-execution prohibited.
          */
         const auto store_block = [](bfloat16_t* dst, const __m512 acc, const size_t cols) {
-            const auto narrowed = reinterpret_cast<__m256i>(_mm512_cvtneps_pbh(acc));
+            const auto narrowed = BT_PBH_TO_SI256(_mm512_cvtneps_pbh(acc));
             if (cols >= 16) {
                 _mm256_storeu_si256(reinterpret_cast<__m256i*>(dst), narrowed);
             } else {
@@ -352,13 +353,13 @@ namespace BeanTensor::Math::LinearAlgebra {
                     const auto p1 = load_bf16_pair(a1 + kk);
                     const auto p2 = load_bf16_pair(a2 + kk);
                     const auto p3 = load_bf16_pair(a3 + kk);
-                    const auto a0v = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(p0)));
-                    const auto a1v = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(p1)));
-                    const auto a2v = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(p2)));
-                    const auto a3v = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(p3)));
+                    const auto a0v = BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(p0)));
+                    const auto a1v = BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(p1)));
+                    const auto a2v = BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(p2)));
+                    const auto a3v = BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(p3)));
                     const auto bk = _mm512_maskz_loadu_epi16(mask1, b + kk * n + j);
                     const auto bk1 = _mm512_maskz_loadu_epi16(mask1, b + (kk + 1) * n + j);
-                    const auto bpa = reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(bk, zip2, bk1));
+                    const auto bpa = BT_SI512_TO_PBH(_mm512_permutex2var_epi16(bk, zip2, bk1));
                     acc0a = _mm512_dpbf16_ps(acc0a, a0v, bpa);
                     acc1a = _mm512_dpbf16_ps(acc1a, a1v, bpa);
                     acc2a = _mm512_dpbf16_ps(acc2a, a2v, bpa);
@@ -366,7 +367,7 @@ namespace BeanTensor::Math::LinearAlgebra {
                     if (cols2 != 0) {
                         const auto ck = _mm512_maskz_loadu_epi16(mask2, b + kk * n + j + 16);
                         const auto ck1 = _mm512_maskz_loadu_epi16(mask2, b + (kk + 1) * n + j + 16);
-                        const auto bpb = reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(ck, zip2, ck1));
+                        const auto bpb = BT_SI512_TO_PBH(_mm512_permutex2var_epi16(ck, zip2, ck1));
                         acc0b = _mm512_dpbf16_ps(acc0b, a0v, bpb);
                         acc1b = _mm512_dpbf16_ps(acc1b, a1v, bpb);
                         acc2b = _mm512_dpbf16_ps(acc2b, a2v, bpb);
@@ -380,18 +381,18 @@ namespace BeanTensor::Math::LinearAlgebra {
                     const auto p2 = static_cast<uint32_t>(Intrinsics::detail::bit_cast_memcpy<uint16_t>(a2[k2]));
                     const auto p3 = static_cast<uint32_t>(Intrinsics::detail::bit_cast_memcpy<uint16_t>(a3[k2]));
                     const auto bk = _mm512_maskz_loadu_epi16(mask1, b + k2 * n + j);
-                    const auto bpa = reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(bk, zip2, zero));
-                    acc0a = _mm512_dpbf16_ps(acc0a, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(p0))), bpa);
-                    acc1a = _mm512_dpbf16_ps(acc1a, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(p1))), bpa);
-                    acc2a = _mm512_dpbf16_ps(acc2a, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(p2))), bpa);
-                    acc3a = _mm512_dpbf16_ps(acc3a, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(p3))), bpa);
+                    const auto bpa = BT_SI512_TO_PBH(_mm512_permutex2var_epi16(bk, zip2, zero));
+                    acc0a = _mm512_dpbf16_ps(acc0a, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(p0))), bpa);
+                    acc1a = _mm512_dpbf16_ps(acc1a, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(p1))), bpa);
+                    acc2a = _mm512_dpbf16_ps(acc2a, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(p2))), bpa);
+                    acc3a = _mm512_dpbf16_ps(acc3a, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(p3))), bpa);
                     if (cols2 != 0) {
                         const auto ck = _mm512_maskz_loadu_epi16(mask2, b + k2 * n + j + 16);
-                        const auto bpb = reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(ck, zip2, zero));
-                        acc0b = _mm512_dpbf16_ps(acc0b, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(p0))), bpb);
-                        acc1b = _mm512_dpbf16_ps(acc1b, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(p1))), bpb);
-                        acc2b = _mm512_dpbf16_ps(acc2b, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(p2))), bpb);
-                        acc3b = _mm512_dpbf16_ps(acc3b, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(p3))), bpb);
+                        const auto bpb = BT_SI512_TO_PBH(_mm512_permutex2var_epi16(ck, zip2, zero));
+                        acc0b = _mm512_dpbf16_ps(acc0b, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(p0))), bpb);
+                        acc1b = _mm512_dpbf16_ps(acc1b, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(p1))), bpb);
+                        acc2b = _mm512_dpbf16_ps(acc2b, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(p2))), bpb);
+                        acc3b = _mm512_dpbf16_ps(acc3b, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(p3))), bpb);
                     }
                 }
                 store_block(c + i * n + j, acc0a, cols1);
@@ -418,25 +419,25 @@ namespace BeanTensor::Math::LinearAlgebra {
                 auto acc0b = _mm512_setzero_ps();
                 for (auto kk = size_t{0}; kk < k2; kk += 2) {
                     const auto p0 = load_bf16_pair(a0 + kk);
-                    const auto a0v = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(p0)));
+                    const auto a0v = BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(p0)));
                     const auto bk = _mm512_maskz_loadu_epi16(mask1, b + kk * n + j);
                     const auto bk1 = _mm512_maskz_loadu_epi16(mask1, b + (kk + 1) * n + j);
-                    acc0a = _mm512_dpbf16_ps(acc0a, a0v, reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(bk, zip2, bk1)));
+                    acc0a = _mm512_dpbf16_ps(acc0a, a0v, BT_SI512_TO_PBH(_mm512_permutex2var_epi16(bk, zip2, bk1)));
                     if (cols2 != 0) {
                         const auto ck = _mm512_maskz_loadu_epi16(mask2, b + kk * n + j + 16);
                         const auto ck1 = _mm512_maskz_loadu_epi16(mask2, b + (kk + 1) * n + j + 16);
-                        acc0b = _mm512_dpbf16_ps(acc0b, a0v, reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(ck, zip2, ck1)));
+                        acc0b = _mm512_dpbf16_ps(acc0b, a0v, BT_SI512_TO_PBH(_mm512_permutex2var_epi16(ck, zip2, ck1)));
                     }
                 }
                 if (k2 != k) {
                     const auto p0 = static_cast<uint32_t>(Intrinsics::detail::bit_cast_memcpy<uint16_t>(a0[k2]));
-                    const auto a0v = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(p0)));
+                    const auto a0v = BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(p0)));
                     const auto zero = _mm512_setzero_si512();
                     const auto bk = _mm512_maskz_loadu_epi16(mask1, b + k2 * n + j);
-                    acc0a = _mm512_dpbf16_ps(acc0a, a0v, reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(bk, zip2, zero)));
+                    acc0a = _mm512_dpbf16_ps(acc0a, a0v, BT_SI512_TO_PBH(_mm512_permutex2var_epi16(bk, zip2, zero)));
                     if (cols2 != 0) {
                         const auto ck = _mm512_maskz_loadu_epi16(mask2, b + k2 * n + j + 16);
-                        acc0b = _mm512_dpbf16_ps(acc0b, a0v, reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(ck, zip2, zero)));
+                        acc0b = _mm512_dpbf16_ps(acc0b, a0v, BT_SI512_TO_PBH(_mm512_permutex2var_epi16(ck, zip2, zero)));
                     }
                 }
                 store_block(c + i * n + j, acc0a, cols1);
@@ -478,8 +479,8 @@ namespace BeanTensor::Math::LinearAlgebra {
          * @note Lambda subcall. Self-execution prohibited.
          */
         const auto store_block = [zip_store](bfloat16x2_t* dst, const __m512 acc_lo, const __m512 acc_hi, const size_t cols) {
-            const auto lo = reinterpret_cast<__m256i>(_mm512_cvtneps_pbh(acc_lo));
-            const auto hi = reinterpret_cast<__m256i>(_mm512_cvtneps_pbh(acc_hi));
+            const auto lo = BT_PBH_TO_SI256(_mm512_cvtneps_pbh(acc_lo));
+            const auto hi = BT_PBH_TO_SI256(_mm512_cvtneps_pbh(acc_hi));
             const auto zipped = _mm512_permutexvar_epi16(zip_store, _mm512_inserti64x4(_mm512_castsi256_si512(lo), hi, 1));
             if (cols >= 16) {
                 _mm512_storeu_si512(dst, zipped);
@@ -509,8 +510,8 @@ namespace BeanTensor::Math::LinearAlgebra {
                 for (auto kk = size_t{0}; kk < k2; kk += 2) {
                     const auto v0 = _mm512_maskz_loadu_epi16(mask, b + kk * n + j);
                     const auto v1 = _mm512_maskz_loadu_epi16(mask, b + (kk + 1) * n + j);
-                    const auto bp_lo = reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(v0, pair_lo, v1));
-                    const auto bp_hi = reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(v0, pair_hi, v1));
+                    const auto bp_lo = BT_SI512_TO_PBH(_mm512_permutex2var_epi16(v0, pair_lo, v1));
+                    const auto bp_hi = BT_SI512_TO_PBH(_mm512_permutex2var_epi16(v0, pair_hi, v1));
                     const auto e0 = Intrinsics::detail::bit_cast_memcpy<uint32_t>(a0[kk]);
                     const auto f0 = Intrinsics::detail::bit_cast_memcpy<uint32_t>(a0[kk + 1]);
                     const auto e1 = Intrinsics::detail::bit_cast_memcpy<uint32_t>(a1[kk]);
@@ -519,14 +520,14 @@ namespace BeanTensor::Math::LinearAlgebra {
                     const auto f2 = Intrinsics::detail::bit_cast_memcpy<uint32_t>(a2[kk + 1]);
                     const auto e3 = Intrinsics::detail::bit_cast_memcpy<uint32_t>(a3[kk]);
                     const auto f3 = Intrinsics::detail::bit_cast_memcpy<uint32_t>(a3[kk + 1]);
-                    const auto a0_lo = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>((e0 & 0xFFFFu) | (f0 << 16))));
-                    const auto a0_hi = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>((e0 >> 16) | (f0 & 0xFFFF0000u))));
-                    const auto a1_lo = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>((e1 & 0xFFFFu) | (f1 << 16))));
-                    const auto a1_hi = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>((e1 >> 16) | (f1 & 0xFFFF0000u))));
-                    const auto a2_lo = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>((e2 & 0xFFFFu) | (f2 << 16))));
-                    const auto a2_hi = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>((e2 >> 16) | (f2 & 0xFFFF0000u))));
-                    const auto a3_lo = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>((e3 & 0xFFFFu) | (f3 << 16))));
-                    const auto a3_hi = reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>((e3 >> 16) | (f3 & 0xFFFF0000u))));
+                    const auto a0_lo = BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>((e0 & 0xFFFFu) | (f0 << 16))));
+                    const auto a0_hi = BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>((e0 >> 16) | (f0 & 0xFFFF0000u))));
+                    const auto a1_lo = BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>((e1 & 0xFFFFu) | (f1 << 16))));
+                    const auto a1_hi = BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>((e1 >> 16) | (f1 & 0xFFFF0000u))));
+                    const auto a2_lo = BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>((e2 & 0xFFFFu) | (f2 << 16))));
+                    const auto a2_hi = BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>((e2 >> 16) | (f2 & 0xFFFF0000u))));
+                    const auto a3_lo = BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>((e3 & 0xFFFFu) | (f3 << 16))));
+                    const auto a3_hi = BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>((e3 >> 16) | (f3 & 0xFFFF0000u))));
                     acc_lo0 = _mm512_dpbf16_ps(acc_lo0, a0_lo, bp_lo);
                     acc_hi0 = _mm512_dpbf16_ps(acc_hi0, a0_hi, bp_hi);
                     acc_lo1 = _mm512_dpbf16_ps(acc_lo1, a1_lo, bp_lo);
@@ -539,20 +540,20 @@ namespace BeanTensor::Math::LinearAlgebra {
                 if (k2 != k) {
                     const auto zero = _mm512_setzero_si512();
                     const auto v0 = _mm512_maskz_loadu_epi16(mask, b + k2 * n + j);
-                    const auto bp_lo = reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(v0, pair_lo, zero));
-                    const auto bp_hi = reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(v0, pair_hi, zero));
+                    const auto bp_lo = BT_SI512_TO_PBH(_mm512_permutex2var_epi16(v0, pair_lo, zero));
+                    const auto bp_hi = BT_SI512_TO_PBH(_mm512_permutex2var_epi16(v0, pair_hi, zero));
                     const auto e0 = Intrinsics::detail::bit_cast_memcpy<uint32_t>(a0[k2]);
                     const auto e1 = Intrinsics::detail::bit_cast_memcpy<uint32_t>(a1[k2]);
                     const auto e2 = Intrinsics::detail::bit_cast_memcpy<uint32_t>(a2[k2]);
                     const auto e3 = Intrinsics::detail::bit_cast_memcpy<uint32_t>(a3[k2]);
-                    acc_lo0 = _mm512_dpbf16_ps(acc_lo0, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(e0 & 0xFFFFu))), bp_lo);
-                    acc_hi0 = _mm512_dpbf16_ps(acc_hi0, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(e0 >> 16))), bp_hi);
-                    acc_lo1 = _mm512_dpbf16_ps(acc_lo1, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(e1 & 0xFFFFu))), bp_lo);
-                    acc_hi1 = _mm512_dpbf16_ps(acc_hi1, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(e1 >> 16))), bp_hi);
-                    acc_lo2 = _mm512_dpbf16_ps(acc_lo2, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(e2 & 0xFFFFu))), bp_lo);
-                    acc_hi2 = _mm512_dpbf16_ps(acc_hi2, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(e2 >> 16))), bp_hi);
-                    acc_lo3 = _mm512_dpbf16_ps(acc_lo3, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(e3 & 0xFFFFu))), bp_lo);
-                    acc_hi3 = _mm512_dpbf16_ps(acc_hi3, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(e3 >> 16))), bp_hi);
+                    acc_lo0 = _mm512_dpbf16_ps(acc_lo0, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(e0 & 0xFFFFu))), bp_lo);
+                    acc_hi0 = _mm512_dpbf16_ps(acc_hi0, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(e0 >> 16))), bp_hi);
+                    acc_lo1 = _mm512_dpbf16_ps(acc_lo1, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(e1 & 0xFFFFu))), bp_lo);
+                    acc_hi1 = _mm512_dpbf16_ps(acc_hi1, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(e1 >> 16))), bp_hi);
+                    acc_lo2 = _mm512_dpbf16_ps(acc_lo2, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(e2 & 0xFFFFu))), bp_lo);
+                    acc_hi2 = _mm512_dpbf16_ps(acc_hi2, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(e2 >> 16))), bp_hi);
+                    acc_lo3 = _mm512_dpbf16_ps(acc_lo3, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(e3 & 0xFFFFu))), bp_lo);
+                    acc_hi3 = _mm512_dpbf16_ps(acc_hi3, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(e3 >> 16))), bp_hi);
                 }
                 store_block(c + i * n + j, acc_lo0, acc_hi0, cols);
                 store_block(c + (i + 1) * n + j, acc_lo1, acc_hi1, cols);
@@ -570,21 +571,21 @@ namespace BeanTensor::Math::LinearAlgebra {
                 for (auto kk = size_t{0}; kk < k2; kk += 2) {
                     const auto v0 = _mm512_maskz_loadu_epi16(mask, b + kk * n + j);
                     const auto v1 = _mm512_maskz_loadu_epi16(mask, b + (kk + 1) * n + j);
-                    const auto bp_lo = reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(v0, pair_lo, v1));
-                    const auto bp_hi = reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(v0, pair_hi, v1));
+                    const auto bp_lo = BT_SI512_TO_PBH(_mm512_permutex2var_epi16(v0, pair_lo, v1));
+                    const auto bp_hi = BT_SI512_TO_PBH(_mm512_permutex2var_epi16(v0, pair_hi, v1));
                     const auto e0 = Intrinsics::detail::bit_cast_memcpy<uint32_t>(a0[kk]);
                     const auto f0 = Intrinsics::detail::bit_cast_memcpy<uint32_t>(a0[kk + 1]);
-                    acc_lo0 = _mm512_dpbf16_ps(acc_lo0, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>((e0 & 0xFFFFu) | (f0 << 16)))), bp_lo);
-                    acc_hi0 = _mm512_dpbf16_ps(acc_hi0, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>((e0 >> 16) | (f0 & 0xFFFF0000u)))), bp_hi);
+                    acc_lo0 = _mm512_dpbf16_ps(acc_lo0, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>((e0 & 0xFFFFu) | (f0 << 16)))), bp_lo);
+                    acc_hi0 = _mm512_dpbf16_ps(acc_hi0, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>((e0 >> 16) | (f0 & 0xFFFF0000u)))), bp_hi);
                 }
                 if (k2 != k) {
                     const auto zero = _mm512_setzero_si512();
                     const auto v0 = _mm512_maskz_loadu_epi16(mask, b + k2 * n + j);
                     const auto e0 = Intrinsics::detail::bit_cast_memcpy<uint32_t>(a0[k2]);
-                    acc_lo0 = _mm512_dpbf16_ps(acc_lo0, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(e0 & 0xFFFFu))),
-                                               reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(v0, pair_lo, zero)));
-                    acc_hi0 = _mm512_dpbf16_ps(acc_hi0, reinterpret_cast<__m512bh>(_mm512_set1_epi32(static_cast<int32_t>(e0 >> 16))),
-                                               reinterpret_cast<__m512bh>(_mm512_permutex2var_epi16(v0, pair_hi, zero)));
+                    acc_lo0 = _mm512_dpbf16_ps(acc_lo0, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(e0 & 0xFFFFu))),
+                                               BT_SI512_TO_PBH(_mm512_permutex2var_epi16(v0, pair_lo, zero)));
+                    acc_hi0 = _mm512_dpbf16_ps(acc_hi0, BT_SI512_TO_PBH(_mm512_set1_epi32(static_cast<int32_t>(e0 >> 16))),
+                                               BT_SI512_TO_PBH(_mm512_permutex2var_epi16(v0, pair_hi, zero)));
                 }
                 store_block(c + i * n + j, acc_lo0, acc_hi0, cols);
             }

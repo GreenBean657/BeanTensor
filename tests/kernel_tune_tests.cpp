@@ -15,6 +15,19 @@
 #include <iostream>
 #include <string>
 
+#if defined(_MSC_VER)
+// POSIX setenv/unsetenv do not exist under MSVC; _putenv_s is the direct
+// equivalent (unset = empty value).
+namespace {
+    inline int setenv(const char* const name, const char* const value, const int) {
+        return _putenv_s(name, value);
+    }
+    inline int unsetenv(const char* const name) {
+        return _putenv_s(name, "");
+    }
+}
+#endif
+
 #include "Helpers/Errors.h"
 #include "Helpers/KernelTune.h"
 #include "Tensor/DTypes.h"

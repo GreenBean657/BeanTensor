@@ -22,6 +22,7 @@
 
 #include "Math/Optimization/OptimizationShared.h"
 #include "Tensor/Tensor.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail::loss_shared {
     // The canonical lane helpers live in optimization_shared (included
@@ -71,7 +72,7 @@ namespace BeanTensor::Tensors::detail::loss_shared {
             }
             case DType::Int4x2: {
                 auto v = mean;
-                if (__builtin_isnan(v)) {
+                if (bt_dev_std::isnan(v)) {
                     v = float64_t{0.0};
                 }
                 if (v <= -8.0) {
@@ -92,7 +93,7 @@ namespace BeanTensor::Tensors::detail::loss_shared {
                  */
                 auto store_int = [&]<typename I>(I* p) {
                     auto v = mean;
-                    if (__builtin_isnan(v)) {
+                    if (bt_dev_std::isnan(v)) {
                         v = float64_t{0.0};
                     }
                     const auto lo = static_cast<float64_t>(std::numeric_limits<I>::lowest());

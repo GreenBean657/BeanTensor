@@ -24,6 +24,7 @@
 #include "Helpers/Errors.h"
 #include "Helpers/Hardware.h"
 #include "Intrinsics/Native/DTypeConversions.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail {
     using namespace spatial_shared;
@@ -76,13 +77,13 @@ namespace BeanTensor::Tensors::detail {
                         const auto w = w0 + kw;
                         const auto v = in[((n * C + c) * H + h) * W + w];
                         if constexpr (std::is_floating_point_v<T>) {
-                            if (__builtin_isnan(v)) {
-                                if (!__builtin_isnan(best_v)) {
+                            if (bt_dev_std::isnan(v)) {
+                                if (!bt_dev_std::isnan(best_v)) {
                                     best_v = v;
                                     best_h = h;
                                     best_w = w;
                                 }
-                            } else if (__builtin_isnan(best_v) || v > best_v) {
+                            } else if (bt_dev_std::isnan(best_v) || v > best_v) {
                                 best_v = v;
                                 best_h = h;
                                 best_w = w;
@@ -128,13 +129,13 @@ namespace BeanTensor::Tensors::detail {
                         const auto w = w0 + kw;
                         const auto bits = Intrinsics::detail::bit_cast_memcpy<uint16_t>(in[((n * C + c) * H + h) * W + w]);
                         const auto v = widen_lane(Intrinsics::detail::bit_cast_memcpy<Half>(bits));
-                        if (__builtin_isnan(v)) {
-                            if (!__builtin_isnan(best_v)) {
+                        if (bt_dev_std::isnan(v)) {
+                            if (!bt_dev_std::isnan(best_v)) {
                                 best_v = v;
                                 best_h = h;
                                 best_w = w;
                             }
-                        } else if (__builtin_isnan(best_v) || v > best_v) {
+                        } else if (bt_dev_std::isnan(best_v) || v > best_v) {
                             best_v = v;
                             best_h = h;
                             best_w = w;
@@ -180,24 +181,24 @@ namespace BeanTensor::Tensors::detail {
                         const auto bits = Intrinsics::detail::bit_cast_memcpy<uint32_t>(in[((n * C + c) * H + h) * W + w]);
                         const auto lo = widen_lane(lane_lo<Lane>(bits));
                         const auto hi = widen_lane(lane_hi<Lane>(bits));
-                        if (__builtin_isnan(lo)) {
-                            if (!__builtin_isnan(best_lo_v)) {
+                        if (bt_dev_std::isnan(lo)) {
+                            if (!bt_dev_std::isnan(best_lo_v)) {
                                 best_lo_v = lo;
                                 best_lo_h = h;
                                 best_lo_w = w;
                             }
-                        } else if (__builtin_isnan(best_lo_v) || lo > best_lo_v) {
+                        } else if (bt_dev_std::isnan(best_lo_v) || lo > best_lo_v) {
                             best_lo_v = lo;
                             best_lo_h = h;
                             best_lo_w = w;
                         }
-                        if (__builtin_isnan(hi)) {
-                            if (!__builtin_isnan(best_hi_v)) {
+                        if (bt_dev_std::isnan(hi)) {
+                            if (!bt_dev_std::isnan(best_hi_v)) {
                                 best_hi_v = hi;
                                 best_hi_h = h;
                                 best_hi_w = w;
                             }
-                        } else if (__builtin_isnan(best_hi_v) || hi > best_hi_v) {
+                        } else if (bt_dev_std::isnan(best_hi_v) || hi > best_hi_v) {
                             best_hi_v = hi;
                             best_hi_h = h;
                             best_hi_w = w;
@@ -300,13 +301,13 @@ namespace BeanTensor::Tensors::detail {
                         const auto w = w0 + kw;
                         const auto v = x[((n * C + c) * H + h) * W + w];
                         if constexpr (std::is_floating_point_v<T>) {
-                            if (__builtin_isnan(v)) {
-                                if (!__builtin_isnan(best_v)) {
+                            if (bt_dev_std::isnan(v)) {
+                                if (!bt_dev_std::isnan(best_v)) {
                                     best_v = v;
                                     best_h = h;
                                     best_w = w;
                                 }
-                            } else if (__builtin_isnan(best_v) || v > best_v) {
+                            } else if (bt_dev_std::isnan(best_v) || v > best_v) {
                                 best_v = v;
                                 best_h = h;
                                 best_w = w;
@@ -360,13 +361,13 @@ namespace BeanTensor::Tensors::detail {
                         const auto w = w0 + kw;
                         const auto bits = Intrinsics::detail::bit_cast_memcpy<uint16_t>(x[((n * C + c) * H + h) * W + w]);
                         const auto v = widen_lane(Intrinsics::detail::bit_cast_memcpy<Half>(bits));
-                        if (__builtin_isnan(v)) {
-                            if (!__builtin_isnan(best_v)) {
+                        if (bt_dev_std::isnan(v)) {
+                            if (!bt_dev_std::isnan(best_v)) {
                                 best_v = v;
                                 best_h = h;
                                 best_w = w;
                             }
-                        } else if (__builtin_isnan(best_v) || v > best_v) {
+                        } else if (bt_dev_std::isnan(best_v) || v > best_v) {
                             best_v = v;
                             best_h = h;
                             best_w = w;
@@ -414,24 +415,24 @@ namespace BeanTensor::Tensors::detail {
                         const auto bits = Intrinsics::detail::bit_cast_memcpy<uint32_t>(x[((n * C + c) * H + h) * W + w]);
                         const auto lo = widen_lane(lane_lo<Lane>(bits));
                         const auto hi = widen_lane(lane_hi<Lane>(bits));
-                        if (__builtin_isnan(lo)) {
-                            if (!__builtin_isnan(best_lo_v)) {
+                        if (bt_dev_std::isnan(lo)) {
+                            if (!bt_dev_std::isnan(best_lo_v)) {
                                 best_lo_v = lo;
                                 best_lo_h = h;
                                 best_lo_w = w;
                             }
-                        } else if (__builtin_isnan(best_lo_v) || lo > best_lo_v) {
+                        } else if (bt_dev_std::isnan(best_lo_v) || lo > best_lo_v) {
                             best_lo_v = lo;
                             best_lo_h = h;
                             best_lo_w = w;
                         }
-                        if (__builtin_isnan(hi)) {
-                            if (!__builtin_isnan(best_hi_v)) {
+                        if (bt_dev_std::isnan(hi)) {
+                            if (!bt_dev_std::isnan(best_hi_v)) {
                                 best_hi_v = hi;
                                 best_hi_h = h;
                                 best_hi_w = w;
                             }
-                        } else if (__builtin_isnan(best_hi_v) || hi > best_hi_v) {
+                        } else if (bt_dev_std::isnan(best_hi_v) || hi > best_hi_v) {
                             best_hi_v = hi;
                             best_hi_h = h;
                             best_hi_w = w;

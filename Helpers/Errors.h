@@ -517,8 +517,10 @@ namespace BeanTensor::ErrorHandling {
 
 #if defined(USE_CUDA)
 #define CUBLAS_CHECK_ERROR(status) { \
-    if ((status) != CUBLAS_STATUS_SUCCESS) { \
-    throw BeanTensor::ErrorHandling::GPULibraryError(std::string("cuBLAS Error: ") + cublasGetStatusString(status)); \
+    const auto bt_cublas_status = (status); \
+    if (bt_cublas_status != CUBLAS_STATUS_SUCCESS) { \
+    throw BeanTensor::ErrorHandling::GPULibraryError(std::string("cuBLAS Error: ") + cublasGetStatusString(bt_cublas_status) + \
+        " at " + __FILE__ + ":" + std::to_string(__LINE__)); \
     } \
 }
 #endif

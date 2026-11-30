@@ -26,6 +26,7 @@
 
 #include "Math/Elementwise/Elementwise.h"
 #include "Tensor/DTypes.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail::elementwise_kernels {
     /**
@@ -63,7 +64,7 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
      * @return BF16 value, bit-identical to the CPU unaccel pathway.
      */
     __device__ __forceinline__ bfloat16_t dev_narrow_bf16(const float32_t f) {
-        const auto to_bits = __builtin_bit_cast(uint32_t, f);
+        const auto to_bits = bt_dev_std::bit_cast<uint32_t>(f);
         constexpr auto exponent_mask = 0x7F800000u;
         if ((to_bits & exponent_mask) == exponent_mask) {
             // NaN or Inf: truncate the payload; NaN sets the quiet bit so it can never become Inf.
@@ -74,16 +75,16 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
                 ) {
                 truncated = static_cast<uint16_t>(truncated | 0x0040u);
             }
-            return __builtin_bit_cast(bfloat16_t, truncated);
+            return bt_dev_std::bit_cast<bfloat16_t>(truncated);
         }
         if ((to_bits & exponent_mask) == 0u) {
             // FP32 subnormal or zero: flush to signed zero (matches the CPU unaccel/AVX pathway).
-            return __builtin_bit_cast(bfloat16_t, static_cast<uint16_t>((to_bits & 0x80000000u) >> 16));
+            return bt_dev_std::bit_cast<bfloat16_t>(static_cast<uint16_t>((to_bits & 0x80000000u) >> 16));
         }
         auto rounded = to_bits;
         rounded += 0x7FFFu + ((rounded >> 16) & 1u);
         rounded >>= 16;
-        return __builtin_bit_cast(bfloat16_t, static_cast<uint16_t>(rounded));
+        return bt_dev_std::bit_cast<bfloat16_t>(static_cast<uint16_t>(rounded));
     }
 
     /**
@@ -95,25 +96,25 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
      * @return FP16 value, bit-identical to the CPU unaccel pathway.
      */
     __device__ __forceinline__ float16_t dev_narrow_fp16(const float32_t val) {
-        const auto to_bits = __builtin_bit_cast(uint32_t, val);
+        const auto to_bits = bt_dev_std::bit_cast<uint32_t>(val);
         auto converted = static_cast<uint16_t>((to_bits & 0x80000000u) >> 16);
         const auto mantissa_mask = to_bits & 0x007FFFFFu;
         const auto exponent_mask = to_bits & 0x7F800000u;
         if (mantissa_mask != 0u && exponent_mask == 0x7F800000u) {
             // NaN: keep the payload with the quiet bit set so it never truncates to Inf.
             converted = static_cast<uint16_t>(converted | 0x7C00u | 0x0200u | (mantissa_mask >> 13));
-            return __builtin_bit_cast(float16_t, converted);
+            return bt_dev_std::bit_cast<float16_t>(converted);
         }
         if (mantissa_mask == 0u && exponent_mask == 0x7F800000u) {
             // Inf.
             converted = static_cast<uint16_t>(converted | 0x7C00u);
-            return __builtin_bit_cast(float16_t, converted);
+            return bt_dev_std::bit_cast<float16_t>(converted);
         }
         if (val > DataTypes::detail::FP16_MAX) {
-            return __builtin_bit_cast(float16_t, static_cast<uint16_t>(converted | 0x7BFFu));
+            return bt_dev_std::bit_cast<float16_t>(static_cast<uint16_t>(converted | 0x7BFFu));
         }
         if (val < DataTypes::detail::FP16_MIN) {
-            return __builtin_bit_cast(float16_t, static_cast<uint16_t>(converted | 0xFBFFu));
+            return bt_dev_std::bit_cast<float16_t>(static_cast<uint16_t>(converted | 0xFBFFu));
         }
         if (const auto exp_field = (to_bits >> 23) & 0xFFu; exp_field < 113u) {
             // FP16-subnormal result: shift the mantissa into place with RNE gradual underflow.
@@ -125,14 +126,14 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
                 const auto halfway = 1u << (shift - 1u);
                 converted = static_cast<uint16_t>(converted | ((mant24 + halfway - 1u + ((mant24 >> shift) & 1u)) >> shift));
             }
-            return __builtin_bit_cast(float16_t, converted);
+            return bt_dev_std::bit_cast<float16_t>(converted);
         }
         // Round to nearest even: add half + the result LSB, then truncate.
         auto rounded = to_bits;
         rounded += 0xFFFu + ((rounded >> 13) & 1u);
         const auto exponent = ((rounded >> 23) & 0xFFu) - 112u; // -127 + 15 re-bias
         converted = static_cast<uint16_t>(converted | (exponent << 10) | ((rounded & 0x007FFFFFu) >> 13));
-        return __builtin_bit_cast(float16_t, converted);
+        return bt_dev_std::bit_cast<float16_t>(converted);
     }
 
     // --------------------------- lane helpers ---------------------------

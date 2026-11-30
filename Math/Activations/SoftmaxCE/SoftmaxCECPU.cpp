@@ -24,6 +24,7 @@
 #include "Helpers/Errors.h"
 #include "Helpers/Hardware.h"
 #include "Intrinsics/Native/DTypeConversions.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail {
     using namespace activations_shared;
@@ -289,7 +290,7 @@ namespace BeanTensor::Tensors::detail {
                 }
                 case DType::Int4x2: {
                     auto v = mean;
-                    if (__builtin_isnan(v)) {
+                    if (bt_dev_std::isnan(v)) {
                         v = 0.0;
                     }
                     if (v <= -8.0) {
@@ -310,7 +311,7 @@ namespace BeanTensor::Tensors::detail {
                      */
                     auto store_int = [&]<typename I>(I* p) {
                         auto v = mean;
-                        if (__builtin_isnan(v)) {
+                        if (bt_dev_std::isnan(v)) {
                             v = 0.0;
                         }
                         const auto lo = static_cast<float64_t>(std::numeric_limits<I>::lowest());

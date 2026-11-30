@@ -23,6 +23,7 @@
 #include "Helpers/CPUThreading.h"
 #include "Helpers/Hardware.h"
 #include "Intrinsics/Native/DTypeConversions.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail {
     using namespace reductions_shared;
@@ -189,7 +190,7 @@ namespace BeanTensor::Tensors::detail {
         [[nodiscard]] T narrow_mean_int(const float64_t v) {
             constexpr auto lo = static_cast<float64_t>(std::numeric_limits<T>::lowest());
             constexpr auto hi = static_cast<float64_t>(std::numeric_limits<T>::max());
-            if (__builtin_isnan(v)) {
+            if (bt_dev_std::isnan(v)) {
                 return T{0};
             }
             if (v <= lo) {

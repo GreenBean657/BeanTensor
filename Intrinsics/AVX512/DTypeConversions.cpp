@@ -22,6 +22,7 @@
 #include "Helpers/Hardware.h"
 #include "Intrinsics/Dispatcher.h"
 #include "Intrinsics/Native/DTypeConversions.h"
+#include "Intrinsics/Compat/MsvcIsaDefs.h"
 
 namespace BeanTensor::Intrinsics::detail {
 #ifdef __AVX512BF16__
@@ -62,7 +63,7 @@ namespace BeanTensor::Intrinsics::detail {
                     // NaN/Inf inputs flag under STRICT.
                     const __m512 av = _mm512_castsi512_ps(_mm512_and_si512(
                         _mm512_castps_si512(v), _mm512_set1_epi32(0x7FFFFFFF)));
-                    if (_mm512_cmp_ps_mask(av, _mm512_set1_ps(__builtin_inff()), _CMP_NLT_UQ) != 0) {
+                    if (_mm512_cmp_ps_mask(av, _mm512_set1_ps((std::numeric_limits<float32_t>::infinity())), _CMP_NLT_UQ) != 0) {
                         local_flag = true;
                     }
                 } else if (method != ConversionClampMethod::PERMISSIVE) {
@@ -71,7 +72,7 @@ namespace BeanTensor::Intrinsics::detail {
                         local_flag = true;
                     }
                 }
-                return reinterpret_cast<__m256i>(_mm512_cvtneps_pbh(v));
+                return BT_PBH_TO_SI256(_mm512_cvtneps_pbh(v));
             };
 
             // Scalar prologue: align dst to the 64-byte NT store boundary so the
@@ -367,7 +368,7 @@ namespace BeanTensor::Intrinsics::detail {
                     const __mmask16 ovf = _mm512_cmp_ps_mask(av, _mm512_set1_ps(DataTypes::detail::FP16_MAX), _CMP_GT_OQ);
                     ovf != 0
                     ) {
-                    const __mmask16 inf_lanes = _mm512_cmp_ps_mask(av, _mm512_set1_ps(__builtin_inff()), _CMP_EQ_OQ);
+                    const __mmask16 inf_lanes = _mm512_cmp_ps_mask(av, _mm512_set1_ps((std::numeric_limits<float32_t>::infinity())), _CMP_EQ_OQ);
                     if ((ovf & ~inf_lanes) != 0 && method != ConversionClampMethod::PERMISSIVE) {
                         local_flag = true;
                     }
@@ -620,7 +621,7 @@ namespace BeanTensor::Intrinsics::detail {
                 const auto v = _mm256_loadu_ps(src + i);
                 const auto av = _mm256_castsi256_ps(_mm256_and_si256(
                     _mm256_castps_si256(v), _mm256_set1_epi32(0x7FFFFFFF)));
-                const auto inf = _mm256_cmp_ps(av, _mm256_set1_ps(__builtin_inff()), _CMP_EQ_OQ);
+                const auto inf = _mm256_cmp_ps(av, _mm256_set1_ps((std::numeric_limits<float32_t>::infinity())), _CMP_EQ_OQ);
                 auto d = _mm512_cvtps_pd(v);
                 // Inf CLAMPS to +/-DBL_MAX and flags under any non-PERMISSIVE method —
                 // standard2standard's overflow branch catches Inf before the isinf check.

@@ -20,6 +20,7 @@
 #include "Tensor/Tensor.h"
 
 #include "Helpers/CPUThreading.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail {
     using namespace spatial_gpu;
@@ -97,13 +98,13 @@ namespace BeanTensor::Tensors::detail {
                         const auto w = w0 + kw;
                         const auto v = in[((n * C + c) * H + h) * W + w];
                         if constexpr (std::is_floating_point_v<T>) {
-                            if (__builtin_isnan(v)) {
-                                if (!__builtin_isnan(best_v)) {
+                            if (bt_dev_std::isnan(v)) {
+                                if (!bt_dev_std::isnan(best_v)) {
                                     best_v = v;
                                     best_h = h;
                                     best_w = w;
                                 }
-                            } else if (__builtin_isnan(best_v) || v > best_v) {
+                            } else if (bt_dev_std::isnan(best_v) || v > best_v) {
                                 best_v = v;
                                 best_h = h;
                                 best_w = w;
@@ -168,13 +169,13 @@ namespace BeanTensor::Tensors::detail {
                         const auto w = w0 + kw;
                         const auto v = x[((n * C + c) * H + h) * W + w];
                         if constexpr (std::is_floating_point_v<T>) {
-                            if (__builtin_isnan(v)) {
-                                if (!__builtin_isnan(best_v)) {
+                            if (bt_dev_std::isnan(v)) {
+                                if (!bt_dev_std::isnan(best_v)) {
                                     best_v = v;
                                     best_h = h;
                                     best_w = w;
                                 }
-                            } else if (__builtin_isnan(best_v) || v > best_v) {
+                            } else if (bt_dev_std::isnan(best_v) || v > best_v) {
                                 best_v = v;
                                 best_h = h;
                                 best_w = w;

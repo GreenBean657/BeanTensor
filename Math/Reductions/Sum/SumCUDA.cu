@@ -25,6 +25,7 @@
 
 #include "Helpers/CPUThreading.h"
 #include "Helpers/KernelTune.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail {
     using namespace reductions_gpu;
@@ -77,7 +78,7 @@ namespace BeanTensor::Tensors::detail {
          * @return Accumulator pair {lo, hi} of raw nibbles.
          */
         __device__ __forceinline__ uint2 widen_acc(const int4x2_t v) {
-            const auto bits = __builtin_bit_cast(uint8_t, v);
+            const auto bits = bt_dev_std::bit_cast<uint8_t>(v);
             return make_uint2(bits & 0x0Fu, bits >> 4);
         }
         /**

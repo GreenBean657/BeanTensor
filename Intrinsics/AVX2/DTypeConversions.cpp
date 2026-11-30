@@ -323,7 +323,7 @@ namespace BeanTensor::Intrinsics::detail {
             for (; i + 4 <= end_l; i += 4) {
                 const auto v = _mm_loadu_ps(src + i);
                 const auto av = _mm_castsi128_ps(_mm_and_si128(_mm_castps_si128(v), _mm_set1_epi32(0x7FFFFFFF)));
-                const auto inf = _mm_cmp_ps(av, _mm_set1_ps(__builtin_inff()), _CMP_EQ_OQ);
+                const auto inf = _mm_cmp_ps(av, _mm_set1_ps((std::numeric_limits<float32_t>::infinity())), _CMP_EQ_OQ);
                 auto d = _mm256_cvtps_pd(v);
                 // Inf CLAMPS to +/-DBL_MAX and flags under any non-PERMISSIVE method —
                 // standard2standard's overflow branch catches Inf before the isinf check.
@@ -865,7 +865,7 @@ namespace BeanTensor::Intrinsics::detail {
                     const auto ovf = _mm256_cmp_ps(av, _mm256_set1_ps(DataTypes::detail::FP16_MAX), _CMP_GT_OQ);
                     _mm256_movemask_ps(ovf) != 0
                 ) {
-                    const auto inf_lanes = _mm256_cmp_ps(av, _mm256_set1_ps(__builtin_inff()), _CMP_EQ_OQ);
+                    const auto inf_lanes = _mm256_cmp_ps(av, _mm256_set1_ps((std::numeric_limits<float32_t>::infinity())), _CMP_EQ_OQ);
                     const auto finite_ovf = _mm256_andnot_si256(_mm256_castps_si256(inf_lanes), _mm256_castps_si256(ovf));
                     if (
                         _mm256_movemask_epi8(finite_ovf) != 0 && method != ConversionClampMethod::PERMISSIVE

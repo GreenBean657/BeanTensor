@@ -30,6 +30,7 @@
 #include "Helpers/Hardware.h"
 
 #include "Intrinsics/Native/DTypeConversions.h"
+#include "Intrinsics/Compat/MsvcIsaDefs.h"
 
 namespace BeanTensor::Math::Elementwise {
     namespace {
@@ -191,7 +192,7 @@ namespace BeanTensor::Math::Elementwise {
         [[nodiscard]] __m512 f16_clamp_finite_overflow(const __m512 r) {
             const auto abs = _mm512_and_ps(r, _mm512_castsi512_ps(_mm512_set1_epi32(0x7FFFFFFF)));
             const auto too_big = _mm512_cmp_ps_mask(abs, _mm512_set1_ps(DataTypes::detail::FP16_MAX), _CMP_GT_OQ);
-            const auto finite = _mm512_cmp_ps_mask(abs, _mm512_set1_ps(__builtin_inff()), _CMP_LT_OQ);
+            const auto finite = _mm512_cmp_ps_mask(abs, _mm512_set1_ps((std::numeric_limits<float32_t>::infinity())), _CMP_LT_OQ);
             const auto clamp_lanes = static_cast<__mmask16>(too_big & finite);
             // 0x477FE000 == 65504.0f, OR'd with the source sign bit.
             const auto sign = _mm512_and_si512(_mm512_castps_si512(r), _mm512_set1_epi32(static_cast<int32_t>(0x80000000u)));
@@ -339,7 +340,7 @@ namespace BeanTensor::Math::Elementwise {
                     _mm512_cvtepu16_epi32(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i))), 16));
                 const auto wb = _mm512_castsi512_ps(_mm512_slli_epi32(
                     _mm512_cvtepu16_epi32(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(b + i))), 16));
-                const auto r = reinterpret_cast<__m256i>(_mm512_cvtneps_pbh(f32_vec_op<Op>(wa, wb)));
+                const auto r = BT_PBH_TO_SI256(_mm512_cvtneps_pbh(f32_vec_op<Op>(wa, wb)));
                 _mm256_storeu_si256(reinterpret_cast<__m256i*>(out + i), r);
             }
             if (i < end) {
@@ -350,7 +351,7 @@ namespace BeanTensor::Math::Elementwise {
                     _mm512_cvtepu16_epi32(_mm512_castsi512_si256(va)), 16));
                 const auto wb = _mm512_castsi512_ps(_mm512_slli_epi32(
                     _mm512_cvtepu16_epi32(_mm512_castsi512_si256(vb)), 16));
-                const auto r = reinterpret_cast<__m256i>(_mm512_cvtneps_pbh(f32_vec_op<Op>(wa, wb)));
+                const auto r = BT_PBH_TO_SI256(_mm512_cvtneps_pbh(f32_vec_op<Op>(wa, wb)));
                 _mm512_mask_storeu_epi16(out + i, mask, _mm512_castsi256_si512(r));
             }
         }
@@ -545,7 +546,7 @@ namespace BeanTensor::Math::Elementwise {
             for (; i + 16 <= end; i += 16) {
                 const auto wa = _mm512_castsi512_ps(_mm512_slli_epi32(
                     _mm512_cvtepu16_epi32(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i))), 16));
-                const auto r = reinterpret_cast<__m256i>(_mm512_cvtneps_pbh(f32_vec_op<Op>(wa, ws)));
+                const auto r = BT_PBH_TO_SI256(_mm512_cvtneps_pbh(f32_vec_op<Op>(wa, ws)));
                 _mm256_storeu_si256(reinterpret_cast<__m256i*>(out + i), r);
             }
             if (i < end) {
@@ -553,7 +554,7 @@ namespace BeanTensor::Math::Elementwise {
                 const auto va = _mm512_maskz_loadu_epi16(mask, a + i);
                 const auto wa = _mm512_castsi512_ps(_mm512_slli_epi32(
                     _mm512_cvtepu16_epi32(_mm512_castsi512_si256(va)), 16));
-                const auto r = reinterpret_cast<__m256i>(_mm512_cvtneps_pbh(f32_vec_op<Op>(wa, ws)));
+                const auto r = BT_PBH_TO_SI256(_mm512_cvtneps_pbh(f32_vec_op<Op>(wa, ws)));
                 _mm512_mask_storeu_epi16(out + i, mask, _mm512_castsi256_si512(r));
             }
         }
@@ -814,7 +815,7 @@ namespace BeanTensor::Math::Elementwise {
             for (; i + 16 <= end; i += 16) {
                 const auto wa = _mm512_castsi512_ps(_mm512_slli_epi32(
                     _mm512_cvtepu16_epi32(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i))), 16));
-                const auto r = reinterpret_cast<__m256i>(_mm512_cvtneps_pbh(f32_vec_op<Op>(ws, wa)));
+                const auto r = BT_PBH_TO_SI256(_mm512_cvtneps_pbh(f32_vec_op<Op>(ws, wa)));
                 _mm256_storeu_si256(reinterpret_cast<__m256i*>(out + i), r);
             }
             if (i < end) {
@@ -822,7 +823,7 @@ namespace BeanTensor::Math::Elementwise {
                 const auto va = _mm512_maskz_loadu_epi16(mask, a + i);
                 const auto wa = _mm512_castsi512_ps(_mm512_slli_epi32(
                     _mm512_cvtepu16_epi32(_mm512_castsi512_si256(va)), 16));
-                const auto r = reinterpret_cast<__m256i>(_mm512_cvtneps_pbh(f32_vec_op<Op>(ws, wa)));
+                const auto r = BT_PBH_TO_SI256(_mm512_cvtneps_pbh(f32_vec_op<Op>(ws, wa)));
                 _mm512_mask_storeu_epi16(out + i, mask, _mm512_castsi256_si512(r));
             }
         }

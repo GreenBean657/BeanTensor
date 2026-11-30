@@ -25,6 +25,7 @@
 
 #include "Helpers/CPUThreading.h"
 #include "Helpers/KernelTune.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail {
     using namespace reductions_gpu;
@@ -35,14 +36,14 @@ namespace BeanTensor::Tensors::detail {
          * @return The canonical NaN.
          */
         __device__ __forceinline__ float32_t dev_canon_nan(const float32_t) {
-            return __builtin_bit_cast(float32_t, UINT32_C(0x7FC00000));
+            return bt_dev_std::bit_cast<float32_t>(UINT32_C(0x7FC00000));
         }
         /**
          * @brief Canonical quiet NaN of an accumulator float type (empty payload).
          * @return The canonical NaN.
          */
         __device__ __forceinline__ float64_t dev_canon_nan(const float64_t) {
-            return __builtin_bit_cast(float64_t, UINT64_C(0x7FF8000000000000));
+            return bt_dev_std::bit_cast<float64_t>(UINT64_C(0x7FF8000000000000));
         }
         /**
          * Canonical fp16 quiet NaN is 0x7E00; __float2half_rn cannot be trusted to
@@ -52,7 +53,7 @@ namespace BeanTensor::Tensors::detail {
          * @return The canonical half NaN (0x7E00).
          */
         __device__ __forceinline__ float16_t dev_canon_nan(const float16_t) {
-            return __builtin_bit_cast(float16_t, uint16_t{0x7E00});
+            return bt_dev_std::bit_cast<float16_t>(uint16_t{0x7E00});
         }
 
         /**
@@ -60,14 +61,14 @@ namespace BeanTensor::Tensors::detail {
          * @return -0.0.
          */
         __device__ __forceinline__ float32_t dev_neg_zero(const float32_t) {
-            return __builtin_bit_cast(float32_t, UINT32_C(0x80000000));
+            return bt_dev_std::bit_cast<float32_t>(UINT32_C(0x80000000));
         }
         /**
          * @brief -0.0 of an accumulator float type, by bit pattern.
          * @return -0.0.
          */
         __device__ __forceinline__ float64_t dev_neg_zero(const float64_t) {
-            return __builtin_bit_cast(float64_t, UINT64_C(0x8000000000000000));
+            return bt_dev_std::bit_cast<float64_t>(UINT64_C(0x8000000000000000));
         }
 
         /**
@@ -76,7 +77,7 @@ namespace BeanTensor::Tensors::detail {
          * @return T/F - the magnitude bits are all zero.
          */
         __device__ __forceinline__ bool dev_is_zero(const float32_t v) {
-            return (__builtin_bit_cast(uint32_t, v) & UINT32_C(0x7FFFFFFF)) == 0u;
+            return (bt_dev_std::bit_cast<uint32_t>(v) & UINT32_C(0x7FFFFFFF)) == 0u;
         }
         /**
          * @brief Is an accumulator float exactly +/-0.0? (bit test, no float ==)
@@ -84,7 +85,7 @@ namespace BeanTensor::Tensors::detail {
          * @return T/F - the magnitude bits are all zero.
          */
         __device__ __forceinline__ bool dev_is_zero(const float64_t v) {
-            return (__builtin_bit_cast(uint64_t, v) & UINT64_C(0x7FFFFFFFFFFFFFFF)) == 0u;
+            return (bt_dev_std::bit_cast<uint64_t>(v) & UINT64_C(0x7FFFFFFFFFFFFFFF)) == 0u;
         }
 
         /**
@@ -158,11 +159,11 @@ namespace BeanTensor::Tensors::detail {
         template<typename Acc>
         __device__ __forceinline__ Acc min_identity() {
             if constexpr (std::is_same_v<Acc, float32_t>) {
-                return __builtin_bit_cast(float32_t, UINT32_C(0x7F800000)); // +inf
+                return bt_dev_std::bit_cast<float32_t>(UINT32_C(0x7F800000)); // +inf
             } else if constexpr (std::is_same_v<Acc, float64_t>) {
-                return __builtin_bit_cast(float64_t, UINT64_C(0x7FF0000000000000)); // +inf
+                return bt_dev_std::bit_cast<float64_t>(UINT64_C(0x7FF0000000000000)); // +inf
             } else if constexpr (std::is_same_v<Acc, float2>) {
-                return make_float2(__builtin_bit_cast(float32_t, UINT32_C(0x7F800000)), __builtin_bit_cast(float32_t, UINT32_C(0x7F800000)));
+                return make_float2(bt_dev_std::bit_cast<float32_t>(UINT32_C(0x7F800000)), bt_dev_std::bit_cast<float32_t>(UINT32_C(0x7F800000)));
             } else if constexpr (std::is_same_v<Acc, int64_t>) {
                 return INT64_C(0x7FFFFFFFFFFFFFFF);
             } else if constexpr (std::is_same_v<Acc, uint64_t>) {
