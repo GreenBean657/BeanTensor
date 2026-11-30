@@ -4,7 +4,14 @@
 
 #include <cstdio>
 #include <sstream>
+
+#if defined(_WIN32)
+#include <io.h>
+#define isatty _isatty
+#define fileno _fileno
+#else
 #include <unistd.h>
+#endif
 
 using namespace BeanTensor;
 using DType = DataTypes::DType;

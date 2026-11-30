@@ -27,34 +27,49 @@ if (USE_CUDA)
     # The tradeoff: nvcc 12.x maxes out at -std=c++20 (C++23 arrived in 13.0),
     # so CUDA TUs compile as C++20 while host CXX stays C++23. Prefer the 12.9
     # toolkit explicitly when it is installed alongside newer ones.
-    if (EXISTS "/usr/local/cuda-12.9" AND NOT DEFINED CUDAToolkit_ROOT)
-        set(CUDAToolkit_ROOT "/usr/local/cuda-12.9")
-    endif()
-    IF (NOT CMAKE_CUDA_COMPILER OR CMAKE_CUDA_COMPILER MATCHES "NOTFOUND")
-        if (EXISTS "/usr/local/cuda-12.9/bin/nvcc")
-            set(CMAKE_CUDA_COMPILER "/usr/local/cuda-12.9/bin/nvcc" CACHE FILEPATH "CUDA compiler" FORCE)
-        else()
-            set(CMAKE_CUDA_COMPILER "/usr/local/cuda/bin/nvcc" CACHE FILEPATH "CUDA compiler" FORCE)
+    if (WIN32)
+        # No admin rights on this machine: the toolkit is assembled from the
+        # official NVIDIA redistributable zip components (nvcc, cudart, CCCL
+        # headers, cuBLAS) merged into build/toolkit/cuda-12.9. The Ninja
+        # generator is required — the Visual Studio generator looks for a CUDA
+        # toolset that only exists when the toolkit came from the installer.
+        set(BEANTENSOR_WIN_TOOLKIT "${CMAKE_SOURCE_DIR}/build/toolkit/cuda-12.9")
+        if (EXISTS "${BEANTENSOR_WIN_TOOLKIT}/bin/nvcc.exe" AND NOT DEFINED CUDAToolkit_ROOT)
+            set(CUDAToolkit_ROOT "${BEANTENSOR_WIN_TOOLKIT}")
         endif()
-    ENDIF()
-    # nvcc 12.9 only supports host GCC <= 14, but this system defaults to GCC
-    # 15, whose libstdc++ headers nvcc's frontend cannot parse. Pin g++-13 as
-    # the CUDA host compiler when it is installed.
-    if (EXISTS "/usr/bin/g++-13" AND NOT DEFINED CMAKE_CUDA_HOST_COMPILER)
-        set(CMAKE_CUDA_HOST_COMPILER "/usr/bin/g++-13")
+        IF ((NOT CMAKE_CUDA_COMPILER OR CMAKE_CUDA_COMPILER MATCHES "NOTFOUND") AND EXISTS "${BEANTENSOR_WIN_TOOLKIT}/bin/nvcc.exe")
+            set(CMAKE_CUDA_COMPILER "${BEANTENSOR_WIN_TOOLKIT}/bin/nvcc.exe" CACHE FILEPATH "CUDA compiler" FORCE)
+        ENDIF()
+    else()
+        if (EXISTS "/usr/local/cuda-12.9" AND NOT DEFINED CUDAToolkit_ROOT)
+            set(CUDAToolkit_ROOT "/usr/local/cuda-12.9")
+        endif()
+        IF (NOT CMAKE_CUDA_COMPILER OR CMAKE_CUDA_COMPILER MATCHES "NOTFOUND")
+            if (EXISTS "/usr/local/cuda-12.9/bin/nvcc")
+                set(CMAKE_CUDA_COMPILER "/usr/local/cuda-12.9/bin/nvcc" CACHE FILEPATH "CUDA compiler" FORCE)
+            else()
+                set(CMAKE_CUDA_COMPILER "/usr/local/cuda/bin/nvcc" CACHE FILEPATH "CUDA compiler" FORCE)
+            endif()
+        ENDIF()
+        # nvcc 12.9 only supports host GCC <= 14, but this system defaults to GCC
+        # 15, whose libstdc++ headers nvcc's frontend cannot parse. Pin g++-13 as
+        # the CUDA host compiler when it is installed.
+        if (EXISTS "/usr/bin/g++-13" AND NOT DEFINED CMAKE_CUDA_HOST_COMPILER)
+            set(CMAKE_CUDA_HOST_COMPILER "/usr/bin/g++-13")
+        endif()
     endif()
     # glibc >= 2.41 declares C23 math functions (cospi/sinpi/rsqrt + f variants)
     # with noexcept, colliding with CUDA 12.9's crt/math_functions.h. The fix is
     # a one-line-per-function patch adding noexcept(true) to those 6 declarations
     # in the toolkit header (documented in the project build notes); -U_GNU_SOURCE is NOT a
     # viable workaround — it breaks libstdc++'s own headers.
-    # Default arch list (Volta + Ampere). The guard must run BEFORE
+    # Default arch list (Volta + Turing + Ampere). The guard must run BEFORE
     # project(... LANGUAGES CUDA): enabling CUDA auto-populates
     # CMAKE_CUDA_ARCHITECTURES (CUDAARCHS env, then GPU detection, then a
     # toolkit fallback), so a NOT DEFINED check after project() would see the
     # auto-detected value and the project default would never apply.
     if (NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
-        set(CMAKE_CUDA_ARCHITECTURES 70 86)
+        set(CMAKE_CUDA_ARCHITECTURES 70 75 86)
     endif()
     project(BeanTensorV5 LANGUAGES CXX CUDA)
     set(CMAKE_CUDA_STANDARD 20)
@@ -86,13 +101,29 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# [[nodiscard]] cannot be violated.
-add_compile_options(
-        $<$<OR:$<COMPILE_LANGUAGE:CXX>,$<COMPILE_LANGUAGE:HIP>>:-Werror=unused-result>
-        $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=-Werror=unused-result>
-)
+# [[nodiscard]] cannot be violated. MSVC's equivalent of -Werror=unused-result
+# is /we4834; /bigobj absorbs the template-heavy TUs (GEMM, BatchNorm) and
+# NOMINMAX keeps windows.h's min/max macros out of the numeric_limits code.
+if (MSVC)
+    add_compile_options(
+            $<$<COMPILE_LANGUAGE:CXX>:/we4834>
+            $<$<COMPILE_LANGUAGE:CXX>:/bigobj>
+            $<$<COMPILE_LANGUAGE:CXX>:/DNOMINMAX>
+            $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/we4834>
+            $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/bigobj>
+            $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/DNOMINMAX>
+    )
+else()
+    add_compile_options(
+            $<$<OR:$<COMPILE_LANGUAGE:CXX>,$<COMPILE_LANGUAGE:HIP>>:-Werror=unused-result>
+            $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=-Werror=unused-result>
+    )
+endif()
 
 # Errors on all basic "warnings" - my code standard is C++ code standard, not whatever I type and then hoping it works.
+# (GCC/Clang only: the MSVC equivalents either don't exist or are blanket /WX,
+# which the CUDA host pass cannot survive; /we4834 above keeps the nodiscard rule.)
+if (NOT MSVC)
 set(BEANTENSOR_WERROR_FLAGS
         -Werror=uninitialized
         -Werror=return-type
@@ -129,6 +160,35 @@ add_compile_options(
         "$<$<COMPILE_LANG_AND_ID:HIP,Clang>:${BEANTENSOR_WERROR_FLAGS_CLANG}>"
         "$<$<COMPILE_LANGUAGE:CUDA>:${BEANTENSOR_WERROR_FLAGS_CUDA}>"
 )
+endif()
+
+# ISA flag translation. The per-file kernel TUs carry their ISA in the flags;
+# MSVC has no -m<isa> switches, so the same tiers map to /arch:<level> plus the
+# ISA availability macros GCC would define (the sources test them in #if
+# defined() guards, and Hardware.h's runtime probes stay in lockstep).
+if (MSVC)
+    set(BT_ISA_AVX2 "/arch:AVX2;/D__AVX2__;/D__AVX__;/D__F16C__")
+    set(BT_ISA_AVX2_FMA "/arch:AVX2;/D__AVX2__;/D__AVX__;/D__F16C__;/D__FMA__")
+    set(BT_ISA_AVX512 "/arch:AVX512;/D__AVX512F__;/D__AVX512DQ__;/D__AVX2__;/D__AVX__;/D__F16C__;/D__FMA__")
+    set(BT_ISA_AVX512_BF16 "/arch:AVX512;/D__AVX512F__;/D__AVX512DQ__;/D__AVX512BF16__;/D__AVX2__;/D__AVX__;/D__F16C__;/D__FMA__")
+    set(BT_ISA_AVX512_EW "/arch:AVX512;/D__AVX512F__;/D__AVX512BW__;/D__AVX512BF16__;/D__AVX512DQ__;/D__AVX2__;/D__AVX__;/D__F16C__;/D__FMA__")
+    set(BT_ISA_AVX512_FULL "/arch:AVX512;/D__AVX512F__;/D__AVX512BW__;/D__AVX512BF16__;/D__AVX512DQ__;/D__AVX512VNNI__;/D__AVX2__;/D__AVX__;/D__F16C__;/D__FMA__")
+    set(BT_ISA_AVX512_DISPATCH "${BT_ISA_AVX512_FULL}")
+    set(BT_FP_CONTRACT_OFF "/fp:strict")
+    set(BT_O2 "/O2")
+    set(BT_O3 "/Ox")
+else()
+    set(BT_ISA_AVX2 "-mavx2;-mf16c")
+    set(BT_ISA_AVX2_FMA "-mavx2;-mfma;-mf16c")
+    set(BT_ISA_AVX512 "-mavx512f;-mavx512dq;-mf16c")
+    set(BT_ISA_AVX512_BF16 "-mavx512f;-mavx512bf16;-mavx512dq;-mf16c")
+    set(BT_ISA_AVX512_EW "-mavx512f;-mavx512bw;-mavx512bf16;-mavx512dq;-mf16c")
+    set(BT_ISA_AVX512_FULL "-mavx512f;-mavx512bw;-mavx512bf16;-mavx512dq;-mavx512vnni;-mf16c")
+    set(BT_ISA_AVX512_DISPATCH "-mavx512f;-mavx512bw;-mavx512bf16;-mavx512dq;-mavx512vnni;-mavx2;-mfma;-mf16c")
+    set(BT_FP_CONTRACT_OFF "-ffp-contract=off")
+    set(BT_O2 "-O2")
+    set(BT_O3 "-O3")
+endif()
 
 if (USE_HIP)
     message(STATUS "Backend: HIP/ROCm")
@@ -143,6 +203,8 @@ elseif(USE_CUDA)
     # predates __cxa_call_terminate (emitted by the system g++ 15 compiling our
     # C++23 TUs), and the implicit -L makes the linker pick it over the system
     # one. Search the CXX compiler's own libstdc++ dir first.
+    # (GNU/Linux only: MSVC links its own runtime and records no such paths.)
+    if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     execute_process(
             COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libstdc++.so
             OUTPUT_VARIABLE BEANTENSOR_CXX_LIBSTDCXX_PATH
@@ -151,6 +213,7 @@ elseif(USE_CUDA)
     )
     get_filename_component(BEANTENSOR_CXX_LIBSTDCXX_DIR "${BEANTENSOR_CXX_LIBSTDCXX_PATH}" DIRECTORY)
     add_link_options("-L${BEANTENSOR_CXX_LIBSTDCXX_DIR}")
+    endif()
 endif()
 
 if (USE_STRIX_HALO)
@@ -472,7 +535,7 @@ set(CORE_SOURCES
 # must never join the HIP-language list.
 set_source_files_properties(Math/Normalization/BatchNorm/BatchNormCPU.cpp
         Math/Autograd/BatchNormG/BatchNormGCPU.cpp
-        PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+        PROPERTIES COMPILE_OPTIONS "${BT_FP_CONTRACT_OFF}")
 set_source_files_properties(Math/Normalization/BatchNorm/BatchNormCUDA.cu
         Math/Autograd/BatchNormG/BatchNormGCUDA.cu
         PROPERTIES COMPILE_OPTIONS "-fmad=false")
@@ -582,7 +645,8 @@ if(USE_CUDA)
     # --extended-lambda permits explicit __device__ annotations on lambdas
     # (used in SgdUpdateCUDA's int4 lane step); harmless elsewhere.
     target_compile_options(BeanTensorV5Core PRIVATE
-            $<$<COMPILE_LANGUAGE:CUDA>:-std=c++20;--extended-lambda;-Xcompiler=-Wno-error=float-equal>
+            $<$<COMPILE_LANGUAGE:CUDA>:-std=c++20;--extended-lambda>
+            $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CXX_COMPILER_ID:GNU,Clang>>:-Xcompiler=-Wno-error=float-equal>
     )
 endif()
 if(USE_STRIX_HALO)
@@ -878,39 +942,39 @@ if(USE_HIP)
 else()
     set_source_files_properties(
             Intrinsics/AVX512/DTypeConversions.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512bf16;-mavx512dq;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX512_BF16}"
     )
     # Only the feature gate carries the ISA union: IncludedCPUFeatures()'s #if
     # defined() guards in Helpers/Hardware.h need every flag they check. Dispatcher.cpp
     # stays flag-free, since its scalar fallback must never be emitted with AVX codegen.
     set_source_files_properties(
             Intrinsics/DispatchFeatures.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512bw;-mavx512bf16;-mavx512dq;-mavx512vnni;-mavx2;-mfma;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX512_DISPATCH}"
     )
     # Same split as the HIP branch: GEMM AVX512 kernels get -mavx512bw and
     # -mavx512vnni.
     set_source_files_properties(
             Math/LinearAlgebra/MatMul/GemmAVX512.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512bw;-mavx512bf16;-mavx512dq;-mavx512vnni;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX512_FULL}"
     )
     set_source_files_properties(
             Intrinsics/AVX2/DTypeConversions.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx2;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX2}"
     )
     # Same split as the HIP branch: elementwise AVX512 kernels get -mavx512bw
     # (epi8/epi16 lanes + 16-bit masked tails) and -mavx512bf16 (cvtneps2bf16);
     # -mavx512dq covers mullo_epi64.
     set_source_files_properties(
             Math/Elementwise/ElementwiseAVX512.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512bw;-mavx512bf16;-mavx512dq;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX512_EW}"
     )
     set_source_files_properties(
             Math/Elementwise/ElementwiseAVX2.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx2;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX2}"
     )
     set_source_files_properties(
             Math/LinearAlgebra/MatMul/GemmAVX2.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX2_FMA}"
     )
     # Same split as the HIP branch: per-op AVX512 gets AVX512F codegen only,
     # AVX2 gets -mfma for the sgd fmadd path.
@@ -921,7 +985,7 @@ else()
             Math/Activations/Relu/ReluAVX512.cpp
             Math/Activations/Gelu/GeluAVX512.cpp
             Math/Activations/Softmax/SoftmaxAVX512.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512dq;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX512}"
     )
     set_source_files_properties(
             Math/Optimization/SgdUpdate/SgdUpdateAVX2.cpp
@@ -930,7 +994,7 @@ else()
             Math/Activations/Relu/ReluAVX2.cpp
             Math/Activations/Gelu/GeluAVX2.cpp
             Math/Activations/Softmax/SoftmaxAVX2.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX2_FMA}"
     )
     # Same split as the HIP branch for the Autograd kernels.
     set_source_files_properties(
@@ -938,25 +1002,25 @@ else()
             Math/Autograd/ReluG/ReluGAVX512.cpp
             Math/Autograd/GeluG/GeluGAVX512.cpp
             Math/Autograd/BiasAddG/BiasAddGAVX512.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512dq;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX512}"
     )
     set_source_files_properties(
             Math/Autograd/GradAcc/GradAccAVX2.cpp
             Math/Autograd/ReluG/ReluGAVX2.cpp
             Math/Autograd/GeluG/GeluGAVX2.cpp
             Math/Autograd/BiasAddG/BiasAddGAVX2.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX2_FMA}"
     )
     # MaxPool2d AVX kernels: scalar window loops compiled with AVX2/AVX512 flags.
     set_source_files_properties(
             Math/Spatial/MaxPool2d/MaxPool2dAVX512.cpp
             Math/Spatial/AvgPool2d/AvgPool2dAVX512.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512dq;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX512}"
     )
     set_source_files_properties(
             Math/Spatial/MaxPool2d/MaxPool2dAVX2.cpp
             Math/Spatial/AvgPool2d/AvgPool2dAVX2.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX2_FMA}"
     )
 endif()
 if (USE_CUDA)
@@ -1028,19 +1092,19 @@ endif ()
 
 add_executable(BeanTensorV5 main.cpp)
 target_link_libraries(BeanTensorV5 PRIVATE BeanTensorV5Core)
-target_compile_options(BeanTensorV5 PRIVATE -O2)
+target_compile_options(BeanTensorV5 PRIVATE ${BT_O2})
 
 add_executable(BeanTensorV5CNN cnn.cpp)
 target_link_libraries(BeanTensorV5CNN PRIVATE BeanTensorV5Core)
-target_compile_options(BeanTensorV5CNN PRIVATE -O2)
+target_compile_options(BeanTensorV5CNN PRIVATE ${BT_O2})
 
 add_executable(BeanTensorV5CSVDemo csv_demo.cpp)
 target_link_libraries(BeanTensorV5CSVDemo PRIVATE BeanTensorV5Core)
-target_compile_options(BeanTensorV5CSVDemo PRIVATE -O2)
+target_compile_options(BeanTensorV5CSVDemo PRIVATE ${BT_O2})
 
 add_executable(BeanTensorV5Accelerated main.cpp)
 target_link_libraries(BeanTensorV5Accelerated PRIVATE BeanTensorV5Core)
-target_compile_options(BeanTensorV5Accelerated PRIVATE -O3)
+target_compile_options(BeanTensorV5Accelerated PRIVATE ${BT_O3})
 
 add_executable(BeanTensorV5GradientParity comparison/gradient_parity.cpp)
 target_link_libraries(BeanTensorV5GradientParity PRIVATE BeanTensorV5Core)
@@ -1053,9 +1117,8 @@ if(USE_STRIX_HALO)
     target_compile_definitions(BeanTensorV5GradientParity PRIVATE USE_STRIX_HALO)
 endif()
 target_compile_options(BeanTensorV5GradientParity PRIVATE
-        -O2
-        -mavx2
-        -mf16c
+        ${BT_O2}
+        ${BT_ISA_AVX2}
 )
 
 add_executable(BeanTensorV5GradientParityPerf benchmark/gradient_parity_perf.cpp)
@@ -1069,9 +1132,8 @@ if(USE_STRIX_HALO)
     target_compile_definitions(BeanTensorV5GradientParityPerf PRIVATE USE_STRIX_HALO)
 endif()
 target_compile_options(BeanTensorV5GradientParityPerf PRIVATE
-        -O2
-        -mavx2
-        -mf16c
+        ${BT_O2}
+        ${BT_ISA_AVX2}
 )
 
 if(BUILD_TESTING)
@@ -1081,7 +1143,7 @@ if(BUILD_TESTING)
     target_compile_definitions(BeanTensorV5Core PUBLIC BEANTENSOR_TEST_FAULT_INJECTION=1)
     set_source_files_properties(
             tests/tensor_tests.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx2;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX2}"
     )
     add_executable(BeanTensorV5Tests tests/tensor_tests.cpp)
     if(USE_HIP)
@@ -1095,9 +1157,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5Tests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5Tests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5Tests COMMAND BeanTensorV5Tests)
 
@@ -1113,9 +1174,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5MathTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5MathTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5MathTests COMMAND BeanTensorV5MathTests)
 
@@ -1131,9 +1191,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5BasicMathTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5BasicMathTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5BasicMathTests COMMAND BeanTensorV5BasicMathTests)
 
@@ -1149,9 +1208,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5ComplexMathTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5ComplexMathTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5ComplexMathTests COMMAND BeanTensorV5ComplexMathTests)
 
@@ -1167,9 +1225,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5AutogradTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5AutogradTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5AutogradTests COMMAND BeanTensorV5AutogradTests)
 
@@ -1185,9 +1242,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5MetricsTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5MetricsTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5MetricsTests COMMAND BeanTensorV5MetricsTests)
 
@@ -1203,9 +1259,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5MetricsEvalTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5MetricsEvalTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5MetricsEvalTests COMMAND BeanTensorV5MetricsEvalTests)
 
@@ -1221,9 +1276,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5KernelTuneTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5KernelTuneTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5KernelTuneTests COMMAND BeanTensorV5KernelTuneTests)
 
@@ -1239,9 +1293,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5GPUErrorTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5GPUErrorTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5GPUErrorTests COMMAND BeanTensorV5GPUErrorTests)
 
@@ -1257,9 +1310,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5ElementwiseTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5ElementwiseTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5ElementwiseTests COMMAND BeanTensorV5ElementwiseTests)
 
@@ -1275,9 +1327,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5ActivationTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5ActivationTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5ActivationTests COMMAND BeanTensorV5ActivationTests)
 
@@ -1293,9 +1344,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5GeluTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5GeluTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5GeluTests COMMAND BeanTensorV5GeluTests)
 
@@ -1311,9 +1361,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5LossAdamTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5LossAdamTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5LossAdamTests COMMAND BeanTensorV5LossAdamTests)
 
@@ -1329,9 +1378,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5GradScalerTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5GradScalerTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5GradScalerTests COMMAND BeanTensorV5GradScalerTests)
 
@@ -1347,9 +1395,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5BceTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5BceTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5BceTests COMMAND BeanTensorV5BceTests)
 
@@ -1365,9 +1412,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5ModuleTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5ModuleTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5ModuleTests COMMAND BeanTensorV5ModuleTests)
 
@@ -1383,9 +1429,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5BatchNormTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5BatchNormTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5BatchNormTests COMMAND BeanTensorV5BatchNormTests)
 
@@ -1401,9 +1446,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5Conv2dTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5Conv2dTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5Conv2dTests COMMAND BeanTensorV5Conv2dTests)
 
@@ -1419,9 +1463,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5TrainEvalTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5TrainEvalTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5TrainEvalTests COMMAND BeanTensorV5TrainEvalTests)
 
@@ -1437,9 +1480,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5DataLoaderTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5DataLoaderTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5DataLoaderTests COMMAND BeanTensorV5DataLoaderTests)
 
@@ -1455,9 +1497,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5RandomTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5RandomTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5RandomTests COMMAND BeanTensorV5RandomTests)
 
@@ -1473,9 +1514,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5FlattenTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5FlattenTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5FlattenTests COMMAND BeanTensorV5FlattenTests)
 
@@ -1491,9 +1531,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5IndexingAutogradTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5IndexingAutogradTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5IndexingAutogradTests COMMAND BeanTensorV5IndexingAutogradTests)
 
@@ -1502,7 +1541,7 @@ if(BUILD_TESTING)
     # covering the features it gates on (AVX2/F16C) - its gate copy is blind otherwise.
     set_source_files_properties(
             tests/platform_topology_tests.cpp
-            PROPERTIES COMPILE_OPTIONS "-mavx2;-mf16c"
+            PROPERTIES COMPILE_OPTIONS "${BT_ISA_AVX2}"
     )
     add_executable(BeanTensorV5PlatformTests tests/platform_topology_tests.cpp)
     if(USE_HIP)
@@ -1516,9 +1555,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5PlatformTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5PlatformTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5PlatformTests COMMAND BeanTensorV5PlatformTests)
 
@@ -1534,9 +1572,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5DashboardTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5DashboardTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5DashboardTests COMMAND BeanTensorV5DashboardTests)
 
@@ -1552,9 +1589,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5DTypeGuardTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5DTypeGuardTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5DTypeGuardTests COMMAND BeanTensorV5DTypeGuardTests)
 
@@ -1570,9 +1606,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5GradDTypeTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5GradDTypeTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5GradDTypeTests COMMAND BeanTensorV5GradDTypeTests)
 
@@ -1588,9 +1623,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5DropoutTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5DropoutTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5DropoutTests COMMAND BeanTensorV5DropoutTests)
 
@@ -1606,9 +1640,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5MaxPool2dTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5MaxPool2dTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5MaxPool2dTests COMMAND BeanTensorV5MaxPool2dTests)
 
@@ -1624,9 +1657,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5AvgPool2dTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5AvgPool2dTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5AvgPool2dTests COMMAND BeanTensorV5AvgPool2dTests)
 
@@ -1642,9 +1674,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5SerializationTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5SerializationTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5SerializationTests COMMAND BeanTensorV5SerializationTests)
 
@@ -1660,9 +1691,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5TransferAtomicTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5TransferAtomicTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5TransferAtomicTests COMMAND BeanTensorV5TransferAtomicTests)
 
@@ -1678,9 +1708,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5OOMPolicyTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5OOMPolicyTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5OOMPolicyTests COMMAND BeanTensorV5OOMPolicyTests)
 
@@ -1696,9 +1725,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5CNNTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5CNNTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5CNNTests COMMAND BeanTensorV5CNNTests)
 
@@ -1714,9 +1742,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5CsvTests PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5CsvTests PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME BeanTensorV5CsvTests COMMAND BeanTensorV5CsvTests)
 
@@ -1818,9 +1845,8 @@ if(BUILD_TESTING)
 
     target_link_libraries(BeanTensorV5Benchmarks PRIVATE BeanTensorV5Core)
     target_compile_options(BeanTensorV5Benchmarks PRIVATE
-            -O2
-            -mavx2
-            -mf16c
+            ${BT_O2}
+            ${BT_ISA_AVX2}
     )
     add_test(NAME benchmark_smoke COMMAND BeanTensorV5Benchmarks --smoke)
 
@@ -1860,10 +1886,7 @@ if(USE_STRIX_HALO)
 endif()
 
 add_custom_target(verify ALL
-        COMMAND bash -c "shopt -s nullglob; for f in ${CMAKE_SOURCE_DIR}/Verifications/*.sh; do \
-    echo \"[verify] \$(basename \$f)\"; \
-    bash \$f ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR} || exit 1; \
-done"
+        COMMAND bash ${CMAKE_SOURCE_DIR}/Verifications/run_all.sh ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR}
         COMMENT "running verifications"
         VERBATIM
 )
