@@ -19,7 +19,6 @@
 #include <hip/hip_bf16.h>
 
 #include "Tensor/DTypes.h"
-#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail::optimization_gpu {
     /**
@@ -50,10 +49,10 @@ namespace BeanTensor::Tensors::detail::optimization_gpu {
      */
     __device__ __forceinline__ bfloat16_t dev_narrow_bf16(const float32_t f) {
         if (
-            const auto bits = bt_dev_std::bit_cast<uint32_t>(f);
+            const auto bits = __builtin_bit_cast(uint32_t, f);
             (bits & 0x7F800000u) == 0u
         ) {
-            return __float2bfloat16(bt_dev_std::bit_cast<float32_t>(bits & 0x80000000u)); // RNE (CUDA parity: __float2bfloat16_rn)
+            return __float2bfloat16(__builtin_bit_cast(float32_t, bits & 0x80000000u)); // RNE (CUDA parity: __float2bfloat16_rn)
         }
         return __float2bfloat16(f); // RNE (CUDA parity: __float2bfloat16_rn)
     }
@@ -64,7 +63,7 @@ namespace BeanTensor::Tensors::detail::optimization_gpu {
      * @return Lane value in [-8, 7].
      */
     __device__ __forceinline__ int8_t dev_i4_lo(const int4x2_t v) {
-        const auto n = static_cast<int8_t>(bt_dev_std::bit_cast<uint8_t>(v) & 0x0Fu);
+        const auto n = static_cast<int8_t>(__builtin_bit_cast(uint8_t, v) & 0x0Fu);
         return n > 7 ? static_cast<int8_t>(n - 16) : n;
     }
 
@@ -74,7 +73,7 @@ namespace BeanTensor::Tensors::detail::optimization_gpu {
      * @return Lane value in [-8, 7].
      */
     __device__ __forceinline__ int8_t dev_i4_hi(const int4x2_t v) {
-        const auto n = static_cast<int8_t>(bt_dev_std::bit_cast<uint8_t>(v) >> 4);
+        const auto n = static_cast<int8_t>(__builtin_bit_cast(uint8_t, v) >> 4);
         return n > 7 ? static_cast<int8_t>(n - 16) : n;
     }
 
@@ -88,7 +87,7 @@ namespace BeanTensor::Tensors::detail::optimization_gpu {
     __device__ __forceinline__ int4x2_t dev_i4_pack(const int8_t lo, const int8_t hi) {
         const auto lo_bits = static_cast<uint8_t>(lo) & 0x0Fu;
         const auto hi_bits = static_cast<uint8_t>(hi) & 0x0Fu;
-        return bt_dev_std::bit_cast<int4x2_t>(static_cast<uint8_t>(lo_bits | static_cast<uint8_t>(hi_bits << 4)));
+        return __builtin_bit_cast(int4x2_t, static_cast<uint8_t>(lo_bits | static_cast<uint8_t>(hi_bits << 4)));
     }
 }
 

@@ -163,6 +163,7 @@ static void test_llc_core_independent() {
     std::cout << "llc core-independence ok (process " << reference
               << " bytes, per-core max " << per_core_max << ")\n";
 #else
+    //TODO: Add Windows fork of this test.
     std::cout << "llc core-independence test skipped (non-Linux)\n";
 #endif
 }

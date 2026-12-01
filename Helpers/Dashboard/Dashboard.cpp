@@ -7,7 +7,7 @@
  * and the region-redraw/persistence model. There is no terminal state to
  * restore in v2 — no alternate screen, no hidden cursor — so the constructor
  * starts the render thread plainly and a construction throw needs no undo.
- * @version 0.4
+ * @version 0.5
  * @date 2026-11-19
  */
 #include "Helpers/Dashboard/Dashboard.h"

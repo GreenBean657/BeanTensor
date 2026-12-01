@@ -1,13 +1,10 @@
 /**
  * @file MsvcIsaDefs.h
- * @author GreenBean
- * @brief MSVC compatibility shim for the GCC CPUID intrinsics and builtin
- * feature probes used by Helpers/Hardware.h. GCC ships <cpuid.h>
- * (__get_cpuid_max / __get_cpuid_count) and __builtin_cpu_supports; MSVC has
- * neither, so this header maps them onto the MSVC __cpuid/__cpuidex
- * intrinsics with identical semantics. Only the feature names Hardware.h
- * probes are implemented. On GCC/Clang the real headers are used and this
- * shim compiles to nothing.
+ * @author PenguCCN
+ * @brief MSVC shim for the GCC CPUID intrinsics and __builtin_cpu_supports
+ * probes used by Helpers/Hardware.h, mapped onto __cpuid/__cpuidex. Only the
+ * feature names Hardware.h probes are implemented. Compiles to nothing on
+ * GCC/Clang.
  * @version 0.1
  * @date 2026-11-30
  */

@@ -10,9 +10,6 @@
  * Raw aligned_alloc is banned project-wide and enforced by
  * Verifications/aligned_alloc_banned.sh.
  *
- * Portability: MSVC has no C11 aligned_alloc; its _aligned_malloc carries the
- * same contract but MUST be paired with _aligned_free. Freeing therefore goes
- * through bt_aligned_free on every platform so call sites stay portable.
  * @version 0.2
  * @date 2026-11-30
  */
@@ -26,13 +23,18 @@
 #endif
 
 /**
- * Allocate a 64-byte-aligned CPU buffer of at least `bytes` bytes.
- * @brief Allocate a 64-byte-aligned CPU buffer.
- * @param bytes Requested size in bytes. Zero is allowed: a minimum 64-byte
- * block is returned because aligned_alloc(64, 0) is implementation-defined
- * and may return nullptr, while project code treats nullptr as OutOfMemory.
- * @return Pointer to the aligned buffer, or nullptr only on allocation
- * failure. Never returns nullptr for bytes == 0.
+ * Allocate a 64-byte-aligned CPU buffer of at least the specified bytes.
+ * Zero is allowed as a minimum 64-byte block will be returned.
+ * @internal
+ * Zero must never reach aligned_alloc unrounded: aligned_alloc(64, 0) is
+ * implementation-defined and may return nullptr, which callers read as
+ * OutOfMemory — a zero-byte tensor would report OOM over memory it never
+ * needed. Rounding to 64 keeps nullptr meaning real allocation failure only.
+ * @endinternal
+ * @brief Allocate a 64-byte-aligned CPU buffer. nullptr only on allocation failure.
+ * @param bytes Requested size in bytes.
+ * @return Pointer to the aligned buffer.
+ * @author GreenBean
  */
 [[nodiscard]] inline void* bt_aligned_alloc(const size_t bytes) noexcept {
 #if defined(_MSC_VER)
@@ -46,9 +48,10 @@
 }
 
 /**
- * Release a buffer from bt_aligned_alloc. nullptr is allowed.
- * @brief Free a bt_aligned_alloc buffer.
+ * Release a buffer created by bt_aligned_alloc. nullptr is safe.
+ * @brief Free a buffer allocated by bt_aligned_alloc.
  * @param p Buffer pointer (or nullptr).
+ * @author PenguCCN
  */
 inline void bt_aligned_free(void* const p) noexcept {
 #if defined(_MSC_VER)
