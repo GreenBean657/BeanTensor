@@ -1,6 +1,10 @@
 #include "BeanTensor.h"
 #include "demos/Mnist.h"
 
+#if defined(USE_CUDA)
+#include <cuda_runtime.h>
+#endif
+
 using namespace BeanTensor;
 using DType = DataTypes::DType;
 using demos::mnist::Split;
@@ -138,6 +142,9 @@ namespace {
 }
 
 int main() {
+    // Unbuffered stdout: a crash must never take buffered progress with it.
+    std::cout.setf(std::ios::unitbuf);
+    try {
     rnd::set_seed(kShuffleSeed);
 
     const auto dir = std::filesystem::path(demos::mnist::kDir);
@@ -168,4 +175,22 @@ int main() {
 #endif
 
     return 0;
+    } catch (const std::exception& e) {
+        // Report and exit 1 instead of the default terminate/abort: the test
+        // harness needs the message, and the GPU memory state distinguishes
+        // contention failures from real OOM.
+        std::cerr << "\nfatal: " << e.what() << "\n";
+#if defined(USE_CUDA)
+        auto free_bytes = size_t{0};
+        auto total_bytes = size_t{0};
+        if (cudaMemGetInfo(&free_bytes, &total_bytes) == cudaSuccess) {
+            std::cerr << "GPU memory: " << (free_bytes / (1024u * 1024u)) << " MiB free of "
+                      << (total_bytes / (1024u * 1024u)) << " MiB\n";
+        }
+#endif
+        return 1;
+    } catch (...) {
+        std::cerr << "\nfatal: unknown exception\n";
+        return 1;
+    }
 }

@@ -116,6 +116,7 @@ static void test_llc_and_threshold() {
 // --- 1b: LLC detection must not depend on which core probes it ---
 
 static void test_llc_core_independent() {
+#if defined(__linux__)
     // On heterogeneous machines (mixed core types where some logical CPUs
     // enumerate no L3 via CPUID), a first-call-on-the-wrong-core detection
     // returns that core's smaller cache and poisons routing for the whole
@@ -161,6 +162,10 @@ static void test_llc_core_independent() {
     }
     std::cout << "llc core-independence ok (process " << reference
               << " bytes, per-core max " << per_core_max << ")\n";
+#else
+    //TODO: Add Windows fork of this test.
+    std::cout << "llc core-independence test skipped (non-Linux)\n";
+#endif
 }
 
 // --- 2: CCD topology invariants ---
@@ -331,8 +336,8 @@ static void check_kernel_bit_exact(const char* const label, const Fp16Kernel ker
         }
     }
 
-    std::free(src);
-    std::free(dst);
+    bt_aligned_free(src);
+    bt_aligned_free(dst);
 }
 
 // Flag contract on a small probe: the kernel's flag outcome must equal the

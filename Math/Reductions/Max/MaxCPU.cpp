@@ -20,6 +20,7 @@
 
 #include "Helpers/Hardware.h"
 #include "Intrinsics/Native/DTypeConversions.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail {
     using namespace reductions_shared;
@@ -83,7 +84,7 @@ namespace BeanTensor::Tensors::detail {
          */
         template<typename T>
         [[nodiscard]] T fp_max_combine(const T a, const T b) {
-            if (__builtin_isnan(a) || __builtin_isnan(b)) {
+            if (bt_dev_std::isnan(a) || bt_dev_std::isnan(b)) {
                 return fp_canon_nan<T>();
             }
             if (b > a) {
@@ -139,7 +140,7 @@ namespace BeanTensor::Tensors::detail {
         [[nodiscard]] uint16_t half_max_combine(const uint16_t a_bits, const uint16_t b_bits) {
             const auto a = widen_lane(Intrinsics::detail::bit_cast_memcpy<H>(a_bits));
             const auto b = widen_lane(Intrinsics::detail::bit_cast_memcpy<H>(b_bits));
-            if (__builtin_isnan(a) || __builtin_isnan(b)) {
+            if (bt_dev_std::isnan(a) || bt_dev_std::isnan(b)) {
                 return half_nan_bits<H>();
             }
             if (b > a) {

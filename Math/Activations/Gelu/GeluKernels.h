@@ -27,6 +27,8 @@
 
 #include "Tensor/DTypes.h"
 
+#include "Intrinsics/Compat/DeviceStd.h"
+
 #if defined(__CUDA_ARCH__) || defined(__HIP_DEVICE_COMPILE__)
 #define BT_GELU_HD __host__ __device__
 #else
@@ -137,12 +139,10 @@ namespace BeanTensor::Math::Activations {
         template<typename T>
         [[nodiscard]] BT_GELU_HD inline T gelu_exact_lane(const T x) {
             using std::erf;
-            using std::isinf;
-            using std::isnan;
-            if (isnan(x)) {
+            if (bt_dev_std::isnan(x)) {
                 return x;
             }
-            if (isinf(x)) {
+            if (bt_dev_std::isinf(x)) {
                 if (x > T{0}) {
                     return x;
                 }
@@ -170,12 +170,10 @@ namespace BeanTensor::Math::Activations {
          */
         template<typename T>
         [[nodiscard]] BT_GELU_HD inline T gelu_poly_lane(const T x) {
-            using std::isinf;
-            using std::isnan;
-            if (isnan(x)) {
+            if (bt_dev_std::isnan(x)) {
                 return x;
             }
-            if (isinf(x)) {
+            if (bt_dev_std::isinf(x)) {
                 if (x > T{0}) {
                     return x;
                 }
@@ -203,12 +201,10 @@ namespace BeanTensor::Math::Activations {
         [[nodiscard]] BT_GELU_HD inline T gelu_deriv_exact_lane(const T x) {
             using std::erf;
             using std::exp;
-            using std::isinf;
-            using std::isnan;
-            if (isnan(x)) {
+            if (bt_dev_std::isnan(x)) {
                 return x;
             }
-            if (isinf(x)) {
+            if (bt_dev_std::isinf(x)) {
                 if (x > T{0}) {
                     return T{1};
                 }
@@ -237,12 +233,10 @@ namespace BeanTensor::Math::Activations {
         template<typename T>
         [[nodiscard]] BT_GELU_HD inline T gelu_deriv_poly_lane(const T x) {
             using std::exp;
-            using std::isinf;
-            using std::isnan;
-            if (isnan(x)) {
+            if (bt_dev_std::isnan(x)) {
                 return x;
             }
-            if (isinf(x)) {
+            if (bt_dev_std::isinf(x)) {
                 if (x > T{0}) {
                     return T{1};
                 }

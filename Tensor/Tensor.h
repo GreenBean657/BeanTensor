@@ -144,7 +144,7 @@ namespace BeanTensor::Tensors {
      * @param device Device source to check.
      * @return String representation of the device source.
      */
-    [[nodiscard]] __inline__ std::string stringify_device_source(const Device& device) {
+    [[nodiscard]] inline std::string stringify_device_source(const Device& device) {
         switch (device) {
             case Device::CPU: return "CPU";
             case Device::GPU: return "GPU";

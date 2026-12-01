@@ -22,6 +22,7 @@
 #include "Helpers/CPUThreading.h"
 #include "Helpers/Hardware.h"
 #include "Intrinsics/Native/DTypeConversions.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail {
     using namespace autograd_shared;
@@ -108,7 +109,7 @@ namespace BeanTensor::Tensors::detail {
                 return narrow_lane<T>(v_raw);
             } else {
                 auto v = static_cast<float64_t>(v_raw);
-                if (__builtin_isnan(v)) {
+                if (bt_dev_std::isnan(v)) {
                     v = 0.0;
                 }
                 const auto lo = static_cast<float64_t>(std::numeric_limits<T>::lowest());

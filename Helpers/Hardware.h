@@ -7,8 +7,6 @@
  */
 #pragma once
 
-#include <cpuid.h>
-
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -18,11 +16,19 @@
 #include <string>
 #include <system_error>
 #include <thread>
-#include <unistd.h>
 #include <vector>
+
+#include "Intrinsics/Compat/MsvcIsaDefs.h"
 
 #if defined(__linux__)
 #include <sched.h>
+#include <unistd.h>
+#endif
+
+#if defined(_MSC_VER)
+#define BT_ALWAYS_INLINE __forceinline
+#else
+#define BT_ALWAYS_INLINE __inline__ __attribute__((always_inline))
 #endif
 
 /**
@@ -90,7 +96,7 @@ struct alignas(8) CPUFeatureSets {
  * @brief Get the CPU feature set.
  * @return The CPU feature set.
  */
-[[nodiscard]] __inline__ __attribute__((always_inline)) static const CPUFeatureSets& IncludedCPUFeatures() {
+[[nodiscard]] BT_ALWAYS_INLINE static const CPUFeatureSets& IncludedCPUFeatures() {
     // NOLINTNEXTLINE(*-dynamic-static-initializers)
     static const CPUFeatureSets cpu_features = []{
         CPUFeatureSets f {
@@ -196,7 +202,7 @@ namespace detail {
      * @brief Uncached LLC probe of the core this thread currently runs on.
      * @return The clamped LLC size in bytes for the current core.
      */
-    [[nodiscard]] __inline__ static size_t ProbeLlcBytesOnCurrentCore() {
+    [[nodiscard]] static inline size_t ProbeLlcBytesOnCurrentCore() {
         constexpr size_t kMinSaneBytes = size_t{256} * 1024u;
         constexpr size_t kMaxSaneBytes = size_t{1} * 1024u * 1024u * 1024u;
         constexpr size_t kFallbackBytes = size_t{16} * 1024u * 1024u;
@@ -281,7 +287,7 @@ namespace detail {
  * @brief Get the last-level-cache size in bytes.
  * @return The maximum per-core LLC size in bytes.
  */
-[[nodiscard]] __inline__ __attribute__((always_inline)) static size_t LastLevelCacheBytes() {
+[[nodiscard]] BT_ALWAYS_INLINE static size_t LastLevelCacheBytes() {
     // NOLINTNEXTLINE(*-dynamic-static-initializers)
     static const size_t llc_bytes = [] {
         auto best = detail::ProbeLlcBytesOnCurrentCore();
@@ -354,7 +360,7 @@ namespace detail {
  * @brief Get the minimum destination buffer size for non-temporal stores.
  * @return max(LLC / 2, 64 KB) in bytes.
  */
-[[nodiscard]] __inline__ __attribute__((always_inline)) static size_t NtStoreMinBytes() {
+[[nodiscard]] BT_ALWAYS_INLINE static size_t NtStoreMinBytes() {
     // NOLINTNEXTLINE(*-dynamic-static-initializers)
     static const size_t threshold = std::max(LastLevelCacheBytes() / 2u, size_t{64} * 1024u);
     return threshold;
@@ -369,7 +375,7 @@ namespace detail {
  * @brief Get the CCD topology of this CPU.
  * @return The CCD groups and the CPU -> group reverse index.
  */
-[[nodiscard]] __inline__ __attribute__((always_inline)) static const CpuCcdGroups& IncludedCcdTopology() {
+[[nodiscard]] BT_ALWAYS_INLINE static const CpuCcdGroups& IncludedCcdTopology() {
     // NOLINTNEXTLINE(*-dynamic-static-initializers)
     static const CpuCcdGroups topology = [] {
         const uint32_t num_cpus = std::thread::hardware_concurrency();
@@ -546,7 +552,7 @@ namespace detail {
  * @brief Get the CCD group of the CPU the calling thread currently runs on.
  * @return CCD group index, or 0 if it cannot be determined.
  */
-[[nodiscard]] __inline__ __attribute__((always_inline)) static uint32_t CcdGroupOfCurrentCpu() {
+[[nodiscard]] BT_ALWAYS_INLINE static uint32_t CcdGroupOfCurrentCpu() {
 #if defined(__linux__)
     if (
         const auto cpu = sched_getcpu();
@@ -569,6 +575,8 @@ namespace detail {
  * @param working_set_bytes Size of the buffer in question.
  * @return true when the buffer fits within the LLC (schedule on one CCD group).
  */
-[[nodiscard]] __inline__ __attribute__((always_inline)) static bool KeepWorkLocal(const size_t working_set_bytes) noexcept {
+[[nodiscard]] BT_ALWAYS_INLINE static bool KeepWorkLocal(const size_t working_set_bytes) noexcept {
     return working_set_bytes <= LastLevelCacheBytes();
 }
+
+#undef BT_ALWAYS_INLINE

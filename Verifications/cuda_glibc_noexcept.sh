@@ -13,6 +13,12 @@ set -euo pipefail
 ROOT="${1:-.}"
 BUILD="${2:-}"
 
+# The glibc/CUDA-12.9 header collision is Linux-specific; the MSVC-built
+# toolkit carries no crt/math_functions.h redeclaration problem.
+if [[ "$(uname -s)" != Linux* ]]; then
+    exit 0
+fi
+
 # Only applies when the CUDA backend is actually selected.
 CACHE="$BUILD/CMakeCache.txt"
 if [[ -z "$BUILD" || ! -f "$CACHE" ]]; then

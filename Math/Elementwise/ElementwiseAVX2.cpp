@@ -113,7 +113,7 @@ namespace BeanTensor::Math::Elementwise {
         [[nodiscard]] __m256 f16_clamp_finite_overflow(const __m256 r) {
             const auto abs = _mm256_and_ps(r, _mm256_castsi256_ps(_mm256_set1_epi32(0x7FFFFFFF)));
             const auto too_big = _mm256_cmp_ps(abs, _mm256_set1_ps(DataTypes::detail::FP16_MAX), _CMP_GT_OQ);
-            const auto finite = _mm256_cmp_ps(abs, _mm256_set1_ps(__builtin_inff()), _CMP_LT_OQ);
+            const auto finite = _mm256_cmp_ps(abs, _mm256_set1_ps((std::numeric_limits<float32_t>::infinity())), _CMP_LT_OQ);
             const auto clamp_lanes = _mm256_and_ps(too_big, finite);
             // 0x477FE000 == 65504.0f, OR'd with the source sign bit.
             const auto sign = _mm256_and_si256(_mm256_castps_si256(r), _mm256_set1_epi32(static_cast<int32_t>(0x80000000u)));

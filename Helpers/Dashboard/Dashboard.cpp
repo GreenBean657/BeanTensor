@@ -7,7 +7,7 @@
  * and the region-redraw/persistence model. There is no terminal state to
  * restore in v2 — no alternate screen, no hidden cursor — so the constructor
  * starts the render thread plainly and a construction throw needs no undo.
- * @version 0.4
+ * @version 0.5
  * @date 2026-11-19
  */
 #include "Helpers/Dashboard/Dashboard.h"
@@ -18,8 +18,12 @@
 #include <limits>
 #include <sstream>
 
+#if defined(_WIN32)
+#include <windows.h>
+#else
 #include <sys/ioctl.h>
 #include <unistd.h>
+#endif
 
 #include "Helpers/CPUThreading.h"
 #include "Helpers/PoolMonitor.h"
@@ -251,11 +255,22 @@ namespace {
     }
 
     std::optional<std::pair<uint32_t, uint32_t>> Dashboard::terminal_size() const {
+#if defined(_WIN32)
+        // TIOCGWINSZ equivalent: the stderr console's screen buffer window.
+        CONSOLE_SCREEN_BUFFER_INFO info{};
+        const auto handle = GetStdHandle(STD_ERROR_HANDLE);
+        if (handle == nullptr || handle == INVALID_HANDLE_VALUE || GetConsoleScreenBufferInfo(handle, &info) == 0) {
+            return std::nullopt;
+        }
+        return std::pair{static_cast<uint32_t>(info.srWindow.Bottom - info.srWindow.Top + 1),
+                         static_cast<uint32_t>(info.srWindow.Right - info.srWindow.Left + 1)};
+#else
         auto ws = winsize{};
         if (ioctl(STDERR_FILENO, TIOCGWINSZ, &ws) != 0) {
             return std::nullopt;
         }
         return std::pair{static_cast<uint32_t>(ws.ws_row), static_cast<uint32_t>(ws.ws_col)};
+#endif
     }
 
     /**

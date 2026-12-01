@@ -4,7 +4,7 @@
  * @brief KernelTune API tests: default size-class boundaries, override/cache/default
  * precedence, cache file round-trip, mismatched-device fallback, and the CPU-only
  * autotune() NotImplemented guarantee.
- * @version 0.4
+ * @version 0.41
  * @date 2026-10-26
  */
 #include <array>
@@ -14,6 +14,19 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+
+#if defined(_MSC_VER)
+// POSIX setenv/unsetenv do not exist under MSVC; _putenv_s is the direct
+// equivalent (unset = empty value).
+namespace {
+    inline int32_t setenv(const char* const name, const char* const value, const int32_t) {
+        return _putenv_s(name, value);
+    }
+    inline int32_t unsetenv(const char* const name) {
+        return _putenv_s(name, "");
+    }
+}
+#endif
 
 #include "Helpers/Errors.h"
 #include "Helpers/KernelTune.h"

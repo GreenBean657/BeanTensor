@@ -611,7 +611,7 @@ namespace BeanTensor::Tensors {
 #endif
                     } catch (...) {
                         if (dst != nullptr) {
-                            std::free(dst);
+                            bt_aligned_free(dst);
                         }
                         throw;
                     }
@@ -629,7 +629,7 @@ namespace BeanTensor::Tensors {
                 // A child clone failed during the hand-off (notify_child):
                 // the source is still fully intact, so free the staged
                 // destination and leave the transfer retryable.
-                std::free(dst);
+                bt_aligned_free(dst);
                 throw;
             }
             if (!this->owns_data) {
@@ -736,12 +736,12 @@ namespace BeanTensor::Tensors {
                 }
             }
             const auto span_bytes = span_elems * DataTypes::dtype_bytes(this->dtype);
-            void* host_buf = std::malloc(span_bytes == 0 ? 1 : span_bytes);
+            void* host_buf = bt_aligned_alloc(span_bytes);
             if (span_bytes != 0) {
                 CUDA_CHECK_ERROR(cudaMemcpy(host_buf, this->data, span_bytes, cudaMemcpyDeviceToHost));
             }
             it->second(os, host_buf, this->shape, this->dims, this->ndim, this->offset, 0);
-            std::free(host_buf);
+            bt_aligned_free(host_buf);
 #elif defined(USE_HIP)
             HIP_CHECK_ERROR(hipStreamSynchronize(this->stream));
             auto span_elems = size_t{0};
@@ -757,7 +757,7 @@ namespace BeanTensor::Tensors {
                 HIP_CHECK_ERROR(hipMemcpy(host_buf, this->data, span_bytes, hipMemcpyDeviceToHost));
             }
             it->second(os, host_buf, this->shape, this->dims, this->ndim, this->offset, 0);
-            std::free(host_buf);
+            bt_aligned_free(host_buf);
 #else
             throw ErrorHandling::GPUTaskOnCPUBuild();
 #endif
@@ -773,7 +773,7 @@ namespace BeanTensor::Tensors {
     void Tensor::kill_buffer() {
         if (this->device == Device::CPU) {
             if (this->convert_buffer != nullptr && this->convert_buffer_size != 0) {
-                std::free(convert_buffer);
+                bt_aligned_free(convert_buffer);
                 this->convert_buffer = nullptr;
                 this->convert_buffer_size = 0;
             }
@@ -803,7 +803,7 @@ namespace BeanTensor::Tensors {
         if (this->device != Device::CPU) return;
         if (this->owns_data) {
             if (this->data != nullptr) {
-                std::free(this->data);
+                bt_aligned_free(this->data);
                 this->data = nullptr;
             }
         }
@@ -848,7 +848,7 @@ namespace BeanTensor::Tensors {
         }
         if (this->convert_buffer != nullptr && this->convert_buffer_size != 0) {
             if (this->device == Device::CPU) {
-                std::free(this->convert_buffer);
+                bt_aligned_free(this->convert_buffer);
             } else if (this->device == Device::GPU) {
 #if defined(USE_HIP)
                 (void)hipFree(this->convert_buffer);
@@ -900,7 +900,7 @@ namespace BeanTensor::Tensors {
                     }
                 }
             } catch (...) {
-                std::free(fresh);
+                bt_aligned_free(fresh);
                 throw;
             }
             this->kill_cpu_data();

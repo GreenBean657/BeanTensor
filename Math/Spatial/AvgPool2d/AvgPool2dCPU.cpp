@@ -24,6 +24,7 @@
 #include "Helpers/Errors.h"
 #include "Helpers/Hardware.h"
 #include "Intrinsics/Native/DTypeConversions.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail {
     using namespace spatial_shared;
@@ -80,7 +81,7 @@ namespace BeanTensor::Tensors::detail {
                     constexpr auto lo = static_cast<float64_t>(std::numeric_limits<T>::lowest());
                     constexpr auto hi = static_cast<float64_t>(std::numeric_limits<T>::max());
                     const auto mean = total / count;
-                    if (__builtin_isnan(mean)) {
+                    if (bt_dev_std::isnan(mean)) {
                         out[idx] = T{0};
                     } else if (mean <= lo) {
                         out[idx] = std::numeric_limits<T>::lowest();

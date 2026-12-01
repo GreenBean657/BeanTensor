@@ -38,7 +38,7 @@ namespace BeanTensor::Intrinsics::detail {
 
         const size_t new_nbytes = t.numel * DataTypes::dtype_bytes(new_dtype);
         if (t.convert_buffer == nullptr || t.convert_buffer_size < new_nbytes) {
-            std::free(t.convert_buffer);
+            bt_aligned_free(t.convert_buffer);
             t.convert_buffer = bt_aligned_alloc(new_nbytes);
             if (t.convert_buffer == nullptr) throw ErrorHandling::OutOfMemory();
             t.convert_buffer_size = new_nbytes;

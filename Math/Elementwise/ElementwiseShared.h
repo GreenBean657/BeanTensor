@@ -18,6 +18,7 @@
 #include "Math/Elementwise/Elementwise.h"
 #include "Math/LinearAlgebra/LinearAlgebraShared.h"
 #include "Tensor/Tensor.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail::elementwise_shared {
     // ElementwiseBcast's fixed array extents must match the tensor rank cap.
@@ -68,7 +69,7 @@ namespace BeanTensor::Tensors::detail::elementwise_shared {
             const auto bits = Intrinsics::detail::bit_cast_memcpy<uint16_t>(lane);
             return linearalgebra_shared::pack_lanes<T>(bits, bits);
         } else if constexpr (std::is_same_v<T, int4x2_t>) {
-            if (__builtin_isnan(v)) {
+            if (bt_dev_std::isnan(v)) {
                 return linearalgebra_shared::pack_int4(0, 0);
             }
             const auto t = std::trunc(v);
@@ -76,7 +77,7 @@ namespace BeanTensor::Tensors::detail::elementwise_shared {
             return linearalgebra_shared::pack_int4(clamped, clamped);
         } else {
             static_assert(std::is_integral_v<T>);
-            if (__builtin_isnan(v)) {
+            if (bt_dev_std::isnan(v)) {
                 return T{0};
             }
             const auto t = std::trunc(v);

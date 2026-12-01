@@ -21,6 +21,7 @@
 #include "Tensor/Tensor.h"
 
 #include "Helpers/CPUThreading.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail {
     using namespace compare_gpu;
@@ -68,7 +69,7 @@ namespace BeanTensor::Tensors::detail {
                     const auto hi = dev_float_eq(static_cast<float64_t>(__bfloat162float(__high2bfloat16(a[i]))), static_cast<float64_t>(__bfloat162float(__high2bfloat16(b[i]))));
                     out[i] = lo && hi ? uint8_t{1} : uint8_t{0};
                 } else if constexpr (std::is_same_v<T, int4x2_t>) {
-                    out[i] = __builtin_bit_cast(uint8_t, a[i]) == __builtin_bit_cast(uint8_t, b[i]) ? uint8_t{1} : uint8_t{0};
+                    out[i] = bt_dev_std::bit_cast<uint8_t>(a[i]) == bt_dev_std::bit_cast<uint8_t>(b[i]) ? uint8_t{1} : uint8_t{0};
                 } else {
                     out[i] = a[i] == b[i] ? uint8_t{1} : uint8_t{0};
                 }

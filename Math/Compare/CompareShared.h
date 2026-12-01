@@ -21,6 +21,7 @@
 #include "Helpers/CPUThreading.h"
 #include "Helpers/Hardware.h"
 #include "Intrinsics/Native/DTypeConversions.h"
+#include "Intrinsics/Compat/DeviceStd.h"
 
 namespace BeanTensor::Tensors::detail::compare_shared {
     /**
@@ -78,7 +79,7 @@ namespace BeanTensor::Tensors::detail::compare_shared {
      * @return T/F - the keys are equal.
      */
     [[nodiscard]] inline bool float_eq(const float64_t a, const float64_t b) {
-        return !(a < b) && !(b < a) && !__builtin_isnan(a) && !__builtin_isnan(b);
+        return !(a < b) && !(b < a) && !bt_dev_std::isnan(a) && !bt_dev_std::isnan(b);
     }
 
     // --------------------------- launchers ---------------------------
