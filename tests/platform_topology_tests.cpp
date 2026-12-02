@@ -50,6 +50,8 @@
 
 #if defined(__linux__)
 #include <sched.h>
+#elif defined(_WIN32)
+#include <windows.h>
 #endif
 
 #include "Helpers/CPUThreading.h"
@@ -162,9 +164,47 @@ static void test_llc_core_independent() {
     }
     std::cout << "llc core-independence ok (process " << reference
               << " bytes, per-core max " << per_core_max << ")\n";
+#elif defined(_WIN32)
+    // Same invariant, Windows walk: pin the thread to each CPU in the
+    // process affinity mask and require the process-wide value to equal the
+    // max of the per-core probes. The implementation reads the topology from
+    // GetLogicalProcessorInformationEx, so this checks the two sources agree.
+    DWORD_PTR process_mask = 0;
+    DWORD_PTR system_mask = 0;
+    if (GetProcessAffinityMask(GetCurrentProcess(), &process_mask, &system_mask) == 0) {
+        std::cout << "llc core-independence skipped: GetProcessAffinityMask failed\n";
+        return;
+    }
+    const DWORD_PTR original = SetThreadAffinityMask(GetCurrentThread(), process_mask);
+    auto per_core_max = size_t{0};
+    for (uint32_t cpu = 0; cpu < static_cast<uint32_t>(sizeof(DWORD_PTR)) * 8u; ++cpu) {
+        const DWORD_PTR one = DWORD_PTR{1} << cpu;
+        if ((process_mask & one) == 0) {
+            continue;
+        }
+        if (SetThreadAffinityMask(GetCurrentThread(), one) == 0) {
+            continue; // could not pin there; nothing to compare
+        }
+        const auto observed = ::detail::ProbeLlcBytesOnCurrentCore();
+        per_core_max = observed > per_core_max ? observed : per_core_max;
+    }
+    // Detection must hand the caller's affinity mask back untouched.
+    CHECK(SetThreadAffinityMask(GetCurrentThread(), original) != 0);
+    DWORD_PTR after_process = 0;
+    DWORD_PTR after_system = 0;
+    CHECK(GetProcessAffinityMask(GetCurrentProcess(), &after_process, &after_system) != 0);
+    CHECK(after_process == process_mask);
+
+    const auto reference = LastLevelCacheBytes();
+    // Cross-source check, not equality: the OS topology view may legitimately
+    // exceed any single core's CPUID view (shared caches enumerate
+    // differently), but it must never be smaller — a smaller value is the
+    // poisoning bug this test exists to catch.
+    CHECK(reference >= per_core_max);
+    std::cout << "llc core-independence ok (process " << reference
+              << " bytes, per-core max " << per_core_max << ")\n";
 #else
-    //TODO: Add Windows fork of this test.
-    std::cout << "llc core-independence test skipped (non-Linux)\n";
+    std::cout << "llc core-independence test skipped (unsupported platform)\n";
 #endif
 }
 

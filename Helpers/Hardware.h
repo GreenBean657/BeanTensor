@@ -23,6 +23,8 @@
 #if defined(__linux__)
 #include <sched.h>
 #include <unistd.h>
+#elif defined(_WIN32)
+#include <windows.h>
 #endif
 
 #if defined(_MSC_VER)
@@ -345,6 +347,30 @@ namespace detail {
                     }
                 }
                 CPU_FREE(original);
+            }
+        }
+#elif defined(_WIN32)
+        // GetLogicalProcessorInformationEx reports the cache topology
+        // directly, so no per-core affinity walk is needed: the largest
+        // level-3 cache across the package is the right answer on
+        // homogeneous and hybrid (P/E-core) machines alike, and it cannot
+        // be poisoned by whichever core the first caller landed on.
+        DWORD len = 0;
+        (void)GetLogicalProcessorInformationEx(RelationCache, nullptr, &len);
+        if (len > 0) {
+            std::vector<uint8_t> buf(len);
+            auto* const info = reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(buf.data());
+            if (GetLogicalProcessorInformationEx(RelationCache, info, &len) != 0) {
+                const uint8_t* p = buf.data();
+                const uint8_t* const end = buf.data() + len;
+                while (p < end) {
+                    const auto* const entry = reinterpret_cast<const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(p);
+                    if (entry->Relationship == RelationCache && entry->Cache.Level == 3 &&
+                        entry->Cache.CacheSize > 0) {
+                        best = std::max(best, static_cast<size_t>(entry->Cache.CacheSize));
+                    }
+                    p += entry->Size;
+                }
             }
         }
 #endif

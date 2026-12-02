@@ -1015,8 +1015,8 @@ static void test_kernel_tune_gpu_invariance() {
         const auto c = make_float_sum_case();
         auto bt_sum = c.first.sum();
         bt_sum.sync();
-        CHECK(near(bt_sum.at<float32_t>({0}), default_s, 1e-3f));
-        CHECK(near(bt_sum.at<float32_t>({0}), cpu_s, 1e-3f));
+        CHECK(near(bt_sum.at<float32_t>({0}), default_s, float64_t{1e-3f}));
+        CHECK(near(bt_sum.at<float32_t>({0}), cpu_s, float64_t{1e-3f}));
     }
 }
 

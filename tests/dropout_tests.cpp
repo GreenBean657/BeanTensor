@@ -107,7 +107,7 @@ static void test_eval_grad(const Device dev) {
     loss.sync();
     for (auto i = size_t{0}; i < 6; ++i) {
         const auto dy = 2.0f * y.at<float32_t>({i}) / 6.0f;
-        CHECK(near64(x.gradient().at<float32_t>({i}), static_cast<float64_t>(dy), 1e-6));
+        CHECK(near64(static_cast<float64_t>(x.gradient().at<float32_t>({i})), static_cast<float64_t>(dy), 1e-6));
     }
 }
 
@@ -205,7 +205,7 @@ static void test_train_grad(const Device dev) {
         loss.sync();
         for (auto i = size_t{0}; i < 4; ++i) {
             const auto dy = 2.0f * y.at<float32_t>({i}) / 4.0f;
-            CHECK(near64(x.gradient().at<float32_t>({i}), static_cast<float64_t>(dy), 1e-6));
+            CHECK(near64(static_cast<float64_t>(x.gradient().at<float32_t>({i})), static_cast<float64_t>(dy), 1e-6));
         }
     }
     // Fixed-seed free-function path: build y = x * train_mask(x, p, captured)

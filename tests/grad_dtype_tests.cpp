@@ -115,8 +115,8 @@ static void test_narrowing_allowed() {
     y.backward(DType::Float32);
     x.set_grad_dtype(DType::Float32, GradNarrowing::Allow);
     CHECK(x.grad_dtype() == DType::Float32);
-    CHECK(near(x.gradient().at<float32_t>({0}), 2.0));
-    CHECK(near(x.gradient().at<float32_t>({1}), 2.0));
+    CHECK(near(static_cast<float64_t>(x.gradient().at<float32_t>({0})), 2.0));
+    CHECK(near(static_cast<float64_t>(x.gradient().at<float32_t>({1})), 2.0));
 }
 
 static void test_same_dtype_is_noop() {
@@ -126,8 +126,8 @@ static void test_same_dtype_is_noop() {
     y.backward(DType::Float32);
     x.set_grad_dtype(DType::Float32);
     CHECK(x.grad_dtype() == DType::Float32);
-    CHECK(near(x.gradient().at<float32_t>({0}), 2.0));
-    CHECK(near(x.gradient().at<float32_t>({1}), 2.0));
+    CHECK(near(static_cast<float64_t>(x.gradient().at<float32_t>({0})), 2.0));
+    CHECK(near(static_cast<float64_t>(x.gradient().at<float32_t>({1})), 2.0));
 }
 
 static void test_fresh_leaf_pins_narrow_dtype() {
