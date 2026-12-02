@@ -20,7 +20,7 @@ namespace BeanTensor::Metrics {
 
 namespace {
 
-bool is_integer_kind(DataTypes::DType dt) {
+bool is_integer_kind(const DataTypes::DType dt) {
     return dt == DataTypes::DType::Int8
         || dt == DataTypes::DType::Int16
         || dt == DataTypes::DType::Int32

@@ -2,8 +2,8 @@
  * @file MatmulHIP.cpp
  * @author GreenBean
  * @brief HIP backend for matmul.
- * @version 0.1.2
- * @date 2026-10-18
+ * @version 0.2.0
+ * @date 2026-11-30
  */
 #include <cstdint>
 #include <limits>
@@ -23,25 +23,51 @@ namespace BeanTensor::Tensors::detail {
         static_assert(std::is_same_v<rocblas_stride, int64_t>, "rocBLAS batch strides are 64-bit; if this fails, the stride casts need revisiting");
 
         /**
-         * Process-wide rocBLAS handle, created lazily on first GEMM. Never
-         * destroyed (process-lifetime resource, like the CPU thread pool) and
-         * always used on the default stream, so concurrent pool tasks serialize
-         * on the stream itself.
-         * @brief Get the shared rocBLAS handle.
+         * Process-wide rocBLAS handle, created lazily on the first GEMM and
+         * recreated if the driver flakes on it (see launch_gemm_rocblas). Never
+         * destroyed at exit (process-lifetime resource, like the CPU thread
+         * pool) and always used on the default stream, so concurrent pool
+         * tasks serialize on the stream itself. Guarded by
+         * rocblas_handle_mutex(): every accessor takes the mutex first.
+         */
+        rocblas_handle g_rocblas_handle = nullptr;
+
+        /**
+         * Creates the rocBLAS handle.
+         * @note Lambda subcall. Self-execution prohibited.
+         * @brief Create a new rocBLAS handle.
+         * @return Initialized rocBLAS handle.
+         */
+        __host__ rocblas_handle create_rocblas_handle() {
+            rocblas_handle h = nullptr;
+            ROCBLAS_CHECK_ERROR(rocblas_create_handle(&h));
+            return h;
+        }
+
+        /**
+         * @brief Get the shared rocBLAS handle, creating it on first use. Caller must hold rocblas_handle_mutex().
          * @return Initialized rocBLAS handle.
          */
         __host__ rocblas_handle get_rocblas_handle() {
-            /**
-             * Creates the rocBLAS handle on first use.
-             * @note Lambda subcall. Self-execution prohibited.
-             * @brief Create the rocBLAS handle.
-             */
-            static rocblas_handle handle = [] {
-                rocblas_handle h = nullptr;
-                ROCBLAS_CHECK_ERROR(rocblas_create_handle(&h));
-                return h;
-            }();
-            return handle;
+            if (g_rocblas_handle == nullptr) {
+                g_rocblas_handle = create_rocblas_handle();
+            }
+            return g_rocblas_handle;
+        }
+
+        /**
+         * Drops the current handle and installs a fresh one, absorbing an
+         * intermittent internal-error the driver returns on the first GEMM of
+         * a fresh process. Caller must hold rocblas_handle_mutex().
+         * @brief Recreate the shared rocBLAS handle.
+         * @return The fresh shared rocBLAS handle.
+         */
+        __host__ rocblas_handle recreate_rocblas_handle() {
+            if (g_rocblas_handle != nullptr) {
+                rocblas_destroy_handle(g_rocblas_handle);
+            }
+            g_rocblas_handle = create_rocblas_handle();
+            return g_rocblas_handle;
         }
 
         /**
@@ -209,8 +235,8 @@ namespace BeanTensor::Tensors::detail {
          */
         __host__ void launch_gemm_rocblas(const void* a_data, const void* b_data, void* c_data,
                                  const size_t batch, const size_t m, const size_t k, const size_t n, const DataTypes::DType dtype) {
-            const auto handle = get_rocblas_handle();
             const auto lock = std::lock_guard{rocblas_handle_mutex()};
+            const auto handle = get_rocblas_handle();
             const auto blas_m = static_cast<int32_t>(n);
             const auto blas_n = static_cast<int32_t>(m);
             const auto blas_k = static_cast<int32_t>(k);
@@ -222,51 +248,59 @@ namespace BeanTensor::Tensors::detail {
             const auto stride_c = static_cast<int64_t>(m * n);
             const auto batch_count = static_cast<int32_t>(batch);
             using DType = DataTypes::DType;
-            switch (dtype) {
-                case DType::Float32: {
-                    constexpr float32_t alpha = 1.0f;
-                    constexpr float32_t beta = 0.0f;
-                    ROCBLAS_CHECK_ERROR(rocblas_sgemm_strided_batched(handle, rocblas_operation_none, rocblas_operation_none,
-                                                                      blas_m, blas_n, blas_k, &alpha,
-                                                                      static_cast<const float32_t*>(b_data), blas_lda, stride_a,
-                                                                      static_cast<const float32_t*>(a_data), blas_ldb, stride_b,
-                                                                      &beta, static_cast<float32_t*>(c_data), blas_ldc, stride_c,
-                                                                      batch_count));
-                    break;
+            const auto do_gemm = [a_data, b_data, c_data, blas_m, blas_n, blas_k, blas_lda, blas_ldb, blas_ldc,
+                                  stride_a, stride_b, stride_c, batch_count, dtype](const rocblas_handle gemm_handle) -> rocblas_status {
+                switch (dtype) {
+                    case DType::Float32: {
+                        constexpr float32_t alpha = 1.0f;
+                        constexpr float32_t beta = 0.0f;
+                        return rocblas_sgemm_strided_batched(gemm_handle, rocblas_operation_none, rocblas_operation_none,
+                                                             blas_m, blas_n, blas_k, &alpha,
+                                                             static_cast<const float32_t*>(b_data), blas_lda, stride_a,
+                                                             static_cast<const float32_t*>(a_data), blas_ldb, stride_b,
+                                                             &beta, static_cast<float32_t*>(c_data), blas_ldc, stride_c,
+                                                             batch_count);
+                    }
+                    case DType::Float64: {
+                        constexpr float64_t alpha = 1.0;
+                        constexpr float64_t beta = 0.0;
+                        return rocblas_dgemm_strided_batched(gemm_handle, rocblas_operation_none, rocblas_operation_none,
+                                                             blas_m, blas_n, blas_k, &alpha,
+                                                             static_cast<const float64_t*>(b_data), blas_lda, stride_a,
+                                                             static_cast<const float64_t*>(a_data), blas_ldb, stride_b,
+                                                             &beta, static_cast<float64_t*>(c_data), blas_ldc, stride_c,
+                                                             batch_count);
+                    }
+                    case DType::Float16:
+                    case DType::BFloat16: {
+                        // gemm_ex with FP32 compute, matching the CPU conversion-pathway
+                        // kernels and the cuBLAS GemmStridedBatchedEx COMPUTE_32F path.
+                        constexpr float32_t alpha = 1.0f;
+                        constexpr float32_t beta = 0.0f;
+                        const auto lane_type = dtype == DType::Float16 ? rocblas_datatype_f16_r : rocblas_datatype_bf16_r;
+                        return rocblas_gemm_strided_batched_ex(gemm_handle, rocblas_operation_none, rocblas_operation_none,
+                                                               blas_m, blas_n, blas_k, &alpha,
+                                                               b_data, lane_type, blas_lda, stride_a,
+                                                               a_data, lane_type, blas_ldb, stride_b,
+                                                               &beta,
+                                                               c_data, lane_type, blas_ldc, stride_c,
+                                                               c_data, lane_type, blas_ldc, stride_c,
+                                                               batch_count,
+                                                               rocblas_datatype_f32_r, rocblas_gemm_algo_standard, 0, 0);
+                    }
+                    [[unlikely]] default: {
+                        throw ErrorHandling::NotImplemented();
+                    }
                 }
-                case DType::Float64: {
-                    constexpr float64_t alpha = 1.0;
-                    constexpr float64_t beta = 0.0;
-                    ROCBLAS_CHECK_ERROR(rocblas_dgemm_strided_batched(handle, rocblas_operation_none, rocblas_operation_none,
-                                                                      blas_m, blas_n, blas_k, &alpha,
-                                                                      static_cast<const float64_t*>(b_data), blas_lda, stride_a,
-                                                                      static_cast<const float64_t*>(a_data), blas_ldb, stride_b,
-                                                                      &beta, static_cast<float64_t*>(c_data), blas_ldc, stride_c,
-                                                                      batch_count));
-                    break;
-                }
-                case DType::Float16:
-                case DType::BFloat16: {
-                    // gemm_ex with FP32 compute, matching the CPU conversion-pathway
-                    // kernels and the cuBLAS GemmStridedBatchedEx COMPUTE_32F path.
-                    constexpr float32_t alpha = 1.0f;
-                    constexpr float32_t beta = 0.0f;
-                    const auto lane_type = dtype == DType::Float16 ? rocblas_datatype_f16_r : rocblas_datatype_bf16_r;
-                    ROCBLAS_CHECK_ERROR(rocblas_gemm_strided_batched_ex(handle, rocblas_operation_none, rocblas_operation_none,
-                                                                        blas_m, blas_n, blas_k, &alpha,
-                                                                        b_data, lane_type, blas_lda, stride_a,
-                                                                        a_data, lane_type, blas_ldb, stride_b,
-                                                                        &beta,
-                                                                        c_data, lane_type, blas_ldc, stride_c,
-                                                                        c_data, lane_type, blas_ldc, stride_c,
-                                                                        batch_count,
-                                                                        rocblas_datatype_f32_r, rocblas_gemm_algo_standard, 0, 0));
-                    break;
-                }
-                [[unlikely]] default: {
-                    throw ErrorHandling::NotImplemented();
-                }
+            };
+            auto status = do_gemm(handle);
+            if (status == rocblas_status_internal_error) {
+                // Mirror of the cuBLAS retry in MatmulCUDA.cu: the driver can
+                // flake on the first GEMM of a fresh process; a fresh handle
+                // absorbs it. A persistent error still throws below.
+                status = do_gemm(recreate_rocblas_handle());
             }
+            ROCBLAS_CHECK_ERROR(status);
         }
 
         /**
@@ -429,16 +463,25 @@ namespace BeanTensor::Tensors::detail {
             constexpr float32_t alpha = 1.0f;
             constexpr float32_t beta = 0.0f;
             constexpr auto lane_type = std::is_same_v<H, float16_t> ? rocblas_datatype_f16_r : rocblas_datatype_bf16_r;
+            const auto do_packed_gemm = [a_lanes, b_lanes, c_lanes, m, k, n, batch, alpha, beta](const rocblas_handle gemm_handle) {
+                return rocblas_gemm_strided_batched_ex(gemm_handle, rocblas_operation_none, rocblas_operation_none,
+                                                       static_cast<int32_t>(n), static_cast<int32_t>(m), static_cast<int32_t>(k), &alpha,
+                                                       b_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(k * n),
+                                                       a_lanes, lane_type, static_cast<int32_t>(k), static_cast<int64_t>(m * k),
+                                                       &beta,
+                                                       c_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(m * n),
+                                                       c_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(m * n),
+                                                       static_cast<int32_t>(2 * batch),
+                                                       rocblas_datatype_f32_r, rocblas_gemm_algo_standard, 0, 0);
+            };
             const auto lock = std::lock_guard{rocblas_handle_mutex()};
-            ROCBLAS_CHECK_ERROR(rocblas_gemm_strided_batched_ex(get_rocblas_handle(), rocblas_operation_none, rocblas_operation_none,
-                                                                static_cast<int32_t>(n), static_cast<int32_t>(m), static_cast<int32_t>(k), &alpha,
-                                                                b_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(k * n),
-                                                                a_lanes, lane_type, static_cast<int32_t>(k), static_cast<int64_t>(m * k),
-                                                                &beta,
-                                                                c_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(m * n),
-                                                                c_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(m * n),
-                                                                static_cast<int32_t>(2 * batch),
-                                                                rocblas_datatype_f32_r, rocblas_gemm_algo_standard, 0, 0));
+            auto status = do_packed_gemm(get_rocblas_handle());
+            if (status == rocblas_status_internal_error) {
+                // Mirror of the cuBLAS retry in MatmulCUDA.cu. A persistent
+                // error still throws below.
+                status = do_packed_gemm(recreate_rocblas_handle());
+            }
+            ROCBLAS_CHECK_ERROR(status);
 
             if (c_elems > 0) {
                 interleave_kernel<P, H><<<grid_for(c_elems), threads>>>(c_lanes, static_cast<P*>(c_data), c_elems, m * n);

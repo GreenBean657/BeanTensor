@@ -56,6 +56,7 @@ def main():
     test_loader = torch.utils.data.DataLoader(test_subset, batch_size=BATCH, shuffle=False)
 
     model = Cnn().to(device)
+    print(model)
     optimizer = torch.optim.Adam(model.parameters(), lr=LR)
     loss_fn = nn.CrossEntropyLoss()
 

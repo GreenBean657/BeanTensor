@@ -2,8 +2,8 @@
  * @file MatmulCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for matmul.
- * @version 0.1.2
- * @date 2026-10-18
+ * @version 0.2.0
+ * @date 2026-11-30
  */
 
 #if defined(USE_CUDA)
@@ -22,22 +22,51 @@
 namespace BeanTensor::Tensors::detail {
     namespace {
         /**
-         * Process-wide cuBLAS handle, created lazily on first GEMM. Never destroyed (process-lifetime resource, like the CPU thread pool).
-         * @brief Get the shared cuBLAS handle.
+         * Process-wide cuBLAS handle, created lazily on the first GEMM and
+         * recreated if the driver flakes on it (see launch_gemm_cublas). Never
+         * destroyed at exit (process-lifetime resource, like the CPU thread
+         * pool). Guarded by cublas_handle_mutex(): every accessor takes the
+         * mutex first.
+         */
+        cublasHandle_t g_cublas_handle = nullptr;
+
+        /**
+         * Creates the cuBLAS handle.
+         * @note Lambda subcall. Self-execution prohibited.
+         * @brief Create a new cuBLAS handle.
+         * @return Initialized cuBLAS handle.
+         */
+        __host__ cublasHandle_t create_cublas_handle() {
+            cublasHandle_t h = nullptr;
+            CUBLAS_CHECK_ERROR(cublasCreate(&h));
+            return h;
+        }
+
+        /**
+         * @brief Get the shared cuBLAS handle, creating it on first use. Caller must hold cublas_handle_mutex().
          * @return Initialized cuBLAS handle.
          */
         __host__ cublasHandle_t get_cublas_handle() {
-            /**
-             * Creates the cuBLAS handle on first use.
-             * @note Lambda subcall. Self-execution prohibited.
-             * @brief Create the cuBLAS handle.
-             */
-            static cublasHandle_t handle = [] {
-                cublasHandle_t h = nullptr;
-                CUBLAS_CHECK_ERROR(cublasCreate(&h));
-                return h;
-            }();
-            return handle;
+            if (g_cublas_handle == nullptr) {
+                g_cublas_handle = create_cublas_handle();
+            }
+            return g_cublas_handle;
+        }
+
+        /**
+         * Drops the current handle and installs a fresh one.
+         * Absorbs some intermittent cublas internal errors returned by the first GEMM
+         * of a fresh process on some driver & gpu combos.
+         * Caller must hold cublas_handle_mutex().
+         * @brief Recreate the shared cuBLAS handle.
+         * @return The fresh shared cuBLAS handle.
+         */
+        __host__ cublasHandle_t recreate_cublas_handle() {
+            if (g_cublas_handle != nullptr) {
+                cublasDestroy(g_cublas_handle);
+            }
+            g_cublas_handle = create_cublas_handle();
+            return g_cublas_handle;
         }
 
         /**
@@ -207,8 +236,8 @@ namespace BeanTensor::Tensors::detail {
          */
         __host__ void launch_gemm_cublas(const void* a_data, const void* b_data, void* c_data,
                                 const size_t batch, const size_t m, const size_t k, const size_t n, const DataTypes::DType dtype) {
-            const auto handle = get_cublas_handle();
             const auto lock = std::lock_guard{cublas_handle_mutex()};
+            const auto handle = get_cublas_handle();
             const auto blas_m = static_cast<int32_t>(n);
             const auto blas_n = static_cast<int32_t>(m);
             const auto blas_k = static_cast<int32_t>(k);
@@ -220,50 +249,58 @@ namespace BeanTensor::Tensors::detail {
             const auto stride_c = static_cast<int64_t>(m * n);
             const auto batch_count = static_cast<int32_t>(batch);
             using DType = DataTypes::DType;
-            switch (dtype) {
-                case DType::Float32: {
-                    constexpr float32_t alpha = 1.0f;
-                    constexpr float32_t beta = 0.0f;
-                    CUBLAS_CHECK_ERROR(cublasSgemmStridedBatched(handle, CUBLAS_OP_N, CUBLAS_OP_N,
-                                                                 blas_m, blas_n, blas_k, &alpha,
-                                                                 static_cast<const float32_t*>(b_data), blas_lda, stride_a,
-                                                                 static_cast<const float32_t*>(a_data), blas_ldb, stride_b,
-                                                                 &beta, static_cast<float32_t*>(c_data), blas_ldc, stride_c,
-                                                                 batch_count));
-                    break;
+            const auto do_gemm = [a_data, b_data, c_data, blas_m, blas_n, blas_k, blas_lda, blas_ldb, blas_ldc,
+                                  stride_a, stride_b, stride_c, batch_count, dtype](const cublasHandle_t gemm_handle) -> cublasStatus_t {
+                switch (dtype) {
+                    case DType::Float32: {
+                        constexpr float32_t alpha = 1.0f;
+                        constexpr float32_t beta = 0.0f;
+                        return cublasSgemmStridedBatched(gemm_handle, CUBLAS_OP_N, CUBLAS_OP_N,
+                                                         blas_m, blas_n, blas_k, &alpha,
+                                                         static_cast<const float32_t*>(b_data), blas_lda, stride_a,
+                                                         static_cast<const float32_t*>(a_data), blas_ldb, stride_b,
+                                                         &beta, static_cast<float32_t*>(c_data), blas_ldc, stride_c,
+                                                         batch_count);
+                    }
+                    case DType::Float64: {
+                        constexpr float64_t alpha = 1.0;
+                        constexpr float64_t beta = 0.0;
+                        return cublasDgemmStridedBatched(gemm_handle, CUBLAS_OP_N, CUBLAS_OP_N,
+                                                         blas_m, blas_n, blas_k, &alpha,
+                                                         static_cast<const float64_t*>(b_data), blas_lda, stride_a,
+                                                         static_cast<const float64_t*>(a_data), blas_ldb, stride_b,
+                                                         &beta, static_cast<float64_t*>(c_data), blas_ldc, stride_c,
+                                                         batch_count);
+                    }
+                    case DType::Float16:
+                    case DType::BFloat16: {
+                        // GemmStridedBatchedEx with FP32 compute, matching the CPU
+                        // conversion-pathway kernels and the rocBLAS f32_r compute path.
+                        constexpr float32_t alpha = 1.0f;
+                        constexpr float32_t beta = 0.0f;
+                        const auto lane_type = dtype == DType::Float16 ? CUDA_R_16F : CUDA_R_16BF;
+                        return cublasGemmStridedBatchedEx(gemm_handle, CUBLAS_OP_N, CUBLAS_OP_N,
+                                                          blas_m, blas_n, blas_k, &alpha,
+                                                          b_data, lane_type, blas_lda, stride_a,
+                                                          a_data, lane_type, blas_ldb, stride_b,
+                                                          &beta,
+                                                          c_data, lane_type, blas_ldc, stride_c,
+                                                          batch_count,
+                                                          CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT);
+                    }
+                    [[unlikely]] default: {
+                        throw ErrorHandling::NotImplemented();
+                    }
                 }
-                case DType::Float64: {
-                    constexpr float64_t alpha = 1.0;
-                    constexpr float64_t beta = 0.0;
-                    CUBLAS_CHECK_ERROR(cublasDgemmStridedBatched(handle, CUBLAS_OP_N, CUBLAS_OP_N,
-                                                                 blas_m, blas_n, blas_k, &alpha,
-                                                                 static_cast<const float64_t*>(b_data), blas_lda, stride_a,
-                                                                 static_cast<const float64_t*>(a_data), blas_ldb, stride_b,
-                                                                 &beta, static_cast<float64_t*>(c_data), blas_ldc, stride_c,
-                                                                 batch_count));
-                    break;
-                }
-                case DType::Float16:
-                case DType::BFloat16: {
-                    // GemmStridedBatchedEx with FP32 compute, matching the CPU
-                    // conversion-pathway kernels and the rocBLAS f32_r compute path.
-                    constexpr float32_t alpha = 1.0f;
-                    constexpr float32_t beta = 0.0f;
-                    const auto lane_type = dtype == DType::Float16 ? CUDA_R_16F : CUDA_R_16BF;
-                    CUBLAS_CHECK_ERROR(cublasGemmStridedBatchedEx(handle, CUBLAS_OP_N, CUBLAS_OP_N,
-                                                                  blas_m, blas_n, blas_k, &alpha,
-                                                                  b_data, lane_type, blas_lda, stride_a,
-                                                                  a_data, lane_type, blas_ldb, stride_b,
-                                                                  &beta,
-                                                                  c_data, lane_type, blas_ldc, stride_c,
-                                                                  batch_count,
-                                                                  CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT));
-                    break;
-                }
-                [[unlikely]] default: {
-                    throw ErrorHandling::NotImplemented();
-                }
+            };
+            auto status = do_gemm(handle);
+            if (status == CUBLAS_STATUS_INTERNAL_ERROR) {
+                // The driver intermittently fails the first GEMM of a fresh
+                // process; a fresh handle absorbs it. A persistent error still
+                // throws at the check below.
+                status = do_gemm(recreate_cublas_handle());
             }
+            CUBLAS_CHECK_ERROR(status);
         }
 
         /**
@@ -310,15 +347,24 @@ namespace BeanTensor::Tensors::detail {
             constexpr float32_t alpha = 1.0f;
             constexpr float32_t beta = 0.0f;
             constexpr auto lane_type = std::is_same_v<H, float16_t> ? CUDA_R_16F : CUDA_R_16BF;
+            const auto do_packed_gemm = [a_lanes, b_lanes, c_lanes, m, k, n, batch, alpha, beta](const cublasHandle_t gemm_handle) {
+                return cublasGemmStridedBatchedEx(gemm_handle, CUBLAS_OP_N, CUBLAS_OP_N,
+                                                  static_cast<int32_t>(n), static_cast<int32_t>(m), static_cast<int32_t>(k), &alpha,
+                                                  b_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(k * n),
+                                                  a_lanes, lane_type, static_cast<int32_t>(k), static_cast<int64_t>(m * k),
+                                                  &beta,
+                                                  c_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(m * n),
+                                                  static_cast<int32_t>(2 * batch),
+                                                  CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT);
+            };
             const auto lock = std::lock_guard{cublas_handle_mutex()};
-            CUBLAS_CHECK_ERROR(cublasGemmStridedBatchedEx(get_cublas_handle(), CUBLAS_OP_N, CUBLAS_OP_N,
-                                                          static_cast<int32_t>(n), static_cast<int32_t>(m), static_cast<int32_t>(k), &alpha,
-                                                          b_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(k * n),
-                                                          a_lanes, lane_type, static_cast<int32_t>(k), static_cast<int64_t>(m * k),
-                                                          &beta,
-                                                          c_lanes, lane_type, static_cast<int32_t>(n), static_cast<int64_t>(m * n),
-                                                          static_cast<int32_t>(2 * batch),
-                                                          CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT));
+            auto status = do_packed_gemm(get_cublas_handle());
+            if (status == CUBLAS_STATUS_INTERNAL_ERROR) {
+                // Driver flake on the first GEMM of a fresh process; see
+                // launch_gemm_cublas. A persistent error still throws below.
+                status = do_packed_gemm(recreate_cublas_handle());
+            }
+            CUBLAS_CHECK_ERROR(status);
 
             if (c_elems > 0) {
                 interleave_kernel<P, H><<<grid_for(c_elems), threads>>>(c_lanes, static_cast<P*>(c_data), c_elems, m * n);
