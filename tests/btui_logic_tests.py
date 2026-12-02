@@ -1000,30 +1000,36 @@ class GilReleaseHeartbeatTest(unittest.TestCase):
                 loss.item()  # the blocking sync the GIL release covers
                 bt.evaluate(net, loader)
 
+        # Cumulative counters, not instantaneous busy-state sampling: a 10 Hz
+        # poll can miss every sub-gap work burst on a fast machine, but the
+        # completed/stolen/helped totals are monotonic and cannot be missed.
+        def work_total(snap):
+            return sum(
+                w["tasks_completed"] + w["tasks_stolen"] + w["tasks_helped"]
+                for w in snap["workers"]
+            )
+
+        first = bt.pool_snapshot()
         worker = threading.Thread(target=train)
         worker.start()
         max_poll_seconds = 0.0
-        saw_activity = False
         deadline = time.perf_counter() + 60.0
         try:
-            while not saw_activity and time.perf_counter() < deadline:
+            while worker.is_alive() and time.perf_counter() < deadline:
                 poll_start = time.perf_counter()
-                snap = bt.pool_snapshot()
+                bt.pool_snapshot()
                 max_poll_seconds = max(max_poll_seconds,
                                        time.perf_counter() - poll_start)
-                if snap["pending_tasks_total"] > 0 or any(
-                    w["status"] != "Idle" for w in snap["workers"]
-                ):
-                    saw_activity = True
                 time.sleep(0.1)  # ~10 Hz, the Pool panel's poll rate
         finally:
             stop.set()
             worker.join(timeout=120.0)
         self.assertFalse(worker.is_alive(), "training thread did not stop")
-        self.assertTrue(
-            saw_activity,
-            "no snapshot during training showed a busy pool "
-            "(pending > 0 or a non-idle worker)",
+        self.assertGreater(
+            work_total(bt.pool_snapshot()),
+            work_total(first),
+            "training completed without the pool executing any tasks "
+            "(cumulative worker counters did not advance)",
         )
         self.assertLess(
             max_poll_seconds, 1.0,

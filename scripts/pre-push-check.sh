@@ -126,7 +126,7 @@ if [[ "$BUILD_OK" == "0" ]] || grep -qE 'error:' "$BUILD_LOG"; then
 else
     pass "CPU build clean"
 fi
-CTEST_OUT="$(ctest --test-dir "$BUILD" --output-on-failure 2>&1)"
+CTEST_OUT="$(ctest --test-dir "$BUILD" -j 4 --output-on-failure 2>&1)"
 if echo "$CTEST_OUT" | grep -q '100% tests passed'; then
     pass "ctest: $(echo "$CTEST_OUT" | grep 'tests passed')"
 else
