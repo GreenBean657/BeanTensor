@@ -207,7 +207,7 @@ namespace BeanTensor::Tensors::detail {
                 }
                 const auto lo_store = static_cast<uint16_t>(Intrinsics::detail::bit_cast_memcpy<uint32_t>(in[((n * C + c) * H + best_lo_h) * W + best_lo_w]) & 0xFFFFu);
                 const auto hi_store = static_cast<uint16_t>(Intrinsics::detail::bit_cast_memcpy<uint32_t>(in[((n * C + c) * H + best_hi_h) * W + best_hi_w]) >> 16);
-                out[idx] = pack_lanes<P>(lo_store, hi_store);
+                Intrinsics::detail::store_bits(out[idx], pack_lanes<P>(lo_store, hi_store));
             }
         }
 
@@ -448,14 +448,14 @@ namespace BeanTensor::Tensors::detail {
                 const auto dy_lo = widen_lane(lane_lo<Lane>(out_bits));
                 const auto sum_lo = dx_lo + dy_lo;
                 const auto lo_keep = static_cast<uint16_t>(dx_lo_bits >> 16);
-                dx[lo_in_idx] = pack_lanes<P>(Intrinsics::detail::bit_cast_memcpy<uint16_t>(narrow_lane<Lane>(sum_lo)), lo_keep);
+                Intrinsics::detail::store_bits(dx[lo_in_idx], pack_lanes<P>(Intrinsics::detail::bit_cast_memcpy<uint16_t>(narrow_lane<Lane>(sum_lo)), lo_keep));
 
                 const auto dx_hi_bits = Intrinsics::detail::bit_cast_memcpy<uint32_t>(dx[hi_in_idx]);
                 const auto dx_hi = widen_lane(lane_hi<Lane>(dx_hi_bits));
                 const auto dy_hi = widen_lane(lane_hi<Lane>(out_bits));
                 const auto sum_hi = dx_hi + dy_hi;
                 const auto hi_keep = static_cast<uint16_t>(dx_hi_bits & 0xFFFFu);
-                dx[hi_in_idx] = pack_lanes<P>(hi_keep, Intrinsics::detail::bit_cast_memcpy<uint16_t>(narrow_lane<Lane>(sum_hi)));
+                Intrinsics::detail::store_bits(dx[hi_in_idx], pack_lanes<P>(hi_keep, Intrinsics::detail::bit_cast_memcpy<uint16_t>(narrow_lane<Lane>(sum_hi))));
             }
         }
 

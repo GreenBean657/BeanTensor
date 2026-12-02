@@ -99,8 +99,8 @@ namespace BeanTensor::Optimization {
                 const auto bits = Intrinsics::detail::bit_cast_memcpy<uint32_t>(ptr[i]);
                 const auto lo = narrow_lane<H>(widen_lane(lane_lo<H>(bits)) * inv_scale);
                 const auto hi = narrow_lane<H>(widen_lane(lane_hi<H>(bits)) * inv_scale);
-                ptr[i] = pack_lanes<P>(Intrinsics::detail::bit_cast_memcpy<uint16_t>(lo),
-                                       Intrinsics::detail::bit_cast_memcpy<uint16_t>(hi));
+                Intrinsics::detail::store_bits(ptr[i], pack_lanes<P>(Intrinsics::detail::bit_cast_memcpy<uint16_t>(lo),
+                                       Intrinsics::detail::bit_cast_memcpy<uint16_t>(hi)));
             }
         }
 

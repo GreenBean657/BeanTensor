@@ -29,15 +29,11 @@ namespace BeanTensor::Tensors::detail {
         template<typename T>
         __device__ __forceinline__ T pool_min_value() {
             if constexpr (std::is_floating_point_v<T>) {
-                T value{};
                 if constexpr (sizeof(T) == 4) {
-                    const auto bits = uint32_t{0xFF800000U};
-                    std::memcpy(&value, &bits, sizeof(T));
+                    return __builtin_bit_cast(T, uint32_t{0xFF800000U});
                 } else {
-                    const auto bits = uint64_t{0xFFF0000000000000ULL};
-                    std::memcpy(&value, &bits, sizeof(T));
+                    return __builtin_bit_cast(T, uint64_t{0xFFF0000000000000ULL});
                 }
-                return value;
             } else if constexpr (std::is_same_v<T, int8_t>) {
                 return INT8_MIN;
             } else if constexpr (std::is_same_v<T, int16_t>) {
@@ -273,8 +269,9 @@ namespace BeanTensor::Tensors::detail {
         const auto W = x.shape[3];
         const auto Hout = dy.shape[2];
         const auto Wout = dy.shape[3];
+        const auto dx_numel = dx.numel;
         const auto worker = [=] {
-            HIP_CHECK_ERROR(hipMemset(static_cast<uint8_t*>(dx_data) + dx_offset * DataTypes::dtype_bytes(dtype), 0, dx.numel * DataTypes::dtype_bytes(dtype)));
+            HIP_CHECK_ERROR(hipMemset(static_cast<uint8_t*>(dx_data) + dx_offset * DataTypes::dtype_bytes(dtype), 0, dx_numel * DataTypes::dtype_bytes(dtype)));
             using DType = DataTypes::DType;
             switch (dtype) {
                 case DType::Float32: run_max_pool2d_g(static_cast<const float32_t*>(dy_data) + dy_offset, static_cast<const float32_t*>(x_data) + x_offset, static_cast<float32_t*>(dx_data) + dx_offset, N, C, H, W, Hout, Wout, kernel, stride); break;

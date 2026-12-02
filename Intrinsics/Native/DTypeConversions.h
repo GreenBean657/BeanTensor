@@ -33,6 +33,20 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
+     * Store by bit copy instead of operator=: ROCm's GCC bf16 header declares a
+     * move constructor on __hip_bfloat162 but no copy-assignment, so C++ deletes
+     * every assignment form for it (clang branch is unaffected).
+     * @brief Store a value into a destination via memcpy, bypassing operator=.
+     * @tparam To Destination (and source) type; any trivially-copyable-bits type.
+     * @param dst Destination object to overwrite.
+     * @param src Value whose bits are copied into dst.
+     */
+    template<typename To>
+    void store_bits(To& dst, const To& src) noexcept {
+        std::memcpy(static_cast<void*>(&dst), static_cast<const void*>(&src), sizeof(To));
+    }
+
+    /**
      * Perform a BF16 to FP32 conversion without using hardware acceleration on a single value.
      * @brief Software emulated BF16 > FP32
      * @param val BF16 Value to convert.

@@ -1717,7 +1717,7 @@ static void test_indexing_gpu() {
 // GPU random() stages a host fill inside a pool worker. Above threads*1024
 // elements that fill is chunked across the pool; the worker must help-wait on
 // the chunks, or it parks on one stuck in its own deque and the pool spins
-// forever (hung on Linear construction in main.cpp). The staged values must
+// forever (hung on Linear construction in demos/mnist.cpp). The staged values must
 // also match a CPU fill with the same seed bit for bit.
 static void test_random_gpu_chunked() {
 #if defined(USE_HIP) || defined(USE_CUDA)

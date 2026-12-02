@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PyTorch equivalent of the BeanTensorV5 MNIST demo in main.cpp.
+"""PyTorch equivalent of the BeanTensorV5 MNIST demo in demos/mnist.cpp.
 
 Matches the C++ version as closely as practical:
 - Model: Linear(784, 128) -> ReLU -> Linear(128, 10)
@@ -9,8 +9,8 @@ Matches the C++ version as closely as practical:
 - Input pixels scaled to [0, 1]
 - Test accuracy computed by argmax over logits
 
-Data pipeline matches main.cpp too: the whole split is decoded once into a
-single tensor before timing starts (main.cpp keeps the raw IDX bytes in memory),
+Data pipeline matches demos/mnist.cpp too: the whole split is decoded once into a
+single tensor before timing starts (demos/mnist.cpp keeps the raw IDX bytes in memory),
 each epoch shuffles an index permutation, and batches are gathered by index.
 The per-sample torchvision transform + DataLoader collate path is NOT used: it
 costs ~2.2 s/epoch of Python overhead and would dominate the comparison.
@@ -109,7 +109,7 @@ def train_and_evaluate(
     print(f"Device: {device}")
     print(f"{'=' * 60}")
 
-    # One-time upload, outside the timed region (main.cpp loads before timing too).
+    # One-time upload, outside the timed region (demos/mnist.cpp loads before timing too).
     train_images, train_labels = (t.to(device) for t in train_split)
     test_images, test_labels = (t.to(device) for t in test_split)
     train_count = train_images.shape[0] // BATCH * BATCH

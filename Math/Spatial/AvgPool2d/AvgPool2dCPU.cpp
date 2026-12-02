@@ -158,7 +158,7 @@ namespace BeanTensor::Tensors::detail {
                 }
                 const auto lo = Intrinsics::detail::bit_cast_memcpy<uint16_t>(narrow_lane<Lane>(total_lo / count));
                 const auto hi = Intrinsics::detail::bit_cast_memcpy<uint16_t>(narrow_lane<Lane>(total_hi / count));
-                out[idx] = pack_lanes<P>(lo, hi);
+                Intrinsics::detail::store_bits(out[idx], pack_lanes<P>(lo, hi));
             }
         }
 
@@ -300,7 +300,7 @@ namespace BeanTensor::Tensors::detail {
                         const auto sum_hi = widen_lane(lane_hi<Lane>(dx_bits)) + inc_hi;
                         const auto lo = Intrinsics::detail::bit_cast_memcpy<uint16_t>(narrow_lane<Lane>(sum_lo));
                         const auto hi = Intrinsics::detail::bit_cast_memcpy<uint16_t>(narrow_lane<Lane>(sum_hi));
-                        dx[in_idx] = pack_lanes<P>(lo, hi);
+                        Intrinsics::detail::store_bits(dx[in_idx], pack_lanes<P>(lo, hi));
                     }
                 }
             }

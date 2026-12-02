@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PyTorch counterpart of the BeanTensor CNN MNIST demo (cnn.cpp).
+"""PyTorch counterpart of the BeanTensor CNN MNIST demo (demos/cnn.cpp).
 
 Same architecture, optimizer, epochs, and batch size so docs/cnn-results.md
 can apply the project pass bar (BeanTensor >= PyTorch - 1pp) on the same

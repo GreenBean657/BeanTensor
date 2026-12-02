@@ -283,7 +283,7 @@ gc.collect()
 # (a) The full CNN stack as named statements in layer order — statement
 # sequencing pins each layer's init-seed draw to its position (one-expression
 # construction would leave the draw order to the caller, per the digits MVP).
-# Geometry follows cnn.cpp's first batch: 28 -> conv3 -> 26 -> pool2 -> 13 ->
+# Geometry follows demos/cnn.cpp's first batch: 28 -> conv3 -> 26 -> pool2 -> 13 ->
 # conv3 -> 11 -> pool2 -> 5, so a C-channel second conv flattens to C * 5 * 5.
 # Keeping 16 channels makes the flatten width 16 * 5 * 5 = 400, which is what
 # pins fc1's fan-in below — any other channel count must change fc1's width
@@ -531,7 +531,7 @@ csv_opts.nulls = bt.CsvNullPolicy.FillMean
 csv_opts.normalize = bt.CsvNormalize.Standardize
 
 # load_csv returns the full dataset object (the C++ CsvDataset mirror): the
-# tensor pair plus the inspection metadata csv_demo.cpp prints — null count,
+# tensor pair plus the inspection metadata demos/csv_demo.cpp prints — null count,
 # feature/label names, and the NaN-skipped per-column stats (computed before
 # filling/normalization, Data/Csv.cpp). The fixture has exactly one null
 # (row 2, f2), so null_count pins the parse; the stats are NaN-skipped
@@ -1118,7 +1118,7 @@ expect_raises(
 
 # --- Evaluation verbs: argmax(axis), equal, mean, convert_dtype ---
 
-# The chain csv_demo.cpp evaluates with: argmax(1) -> convert_dtype(Int32) ->
+# The chain demos/csv_demo.cpp evaluates with: argmax(1) -> convert_dtype(Int32) ->
 # equal(labels) -> convert_dtype(Float32) -> mean. argmax/equal outputs never
 # join the autograd graph (Tensor.h op docs); mean attaches a MeanG node only
 # when the input requires_grad. Values are compared byte-wise, never float ==.
@@ -1130,7 +1130,7 @@ ev_pred = ev_logits.argmax(1)
 assert ev_pred.shape == (2,) and ev_pred.dtype == bt.DType.Int64
 # convert_dtype is async: the dtype flips when the queued conversion
 # finalizes, so sync before asserting or feeding the next op (same syncs
-# csv_demo.cpp makes).
+# demos/csv_demo.cpp makes).
 ev_pred.convert_dtype(bt.DType.Int32)
 ev_pred.sync()
 assert ev_pred.dtype == bt.DType.Int32

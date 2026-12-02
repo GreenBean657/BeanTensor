@@ -29,7 +29,7 @@
 
 #include "Intrinsics/Compat/DeviceStd.h"
 
-#if defined(__CUDA_ARCH__) || defined(__HIP_DEVICE_COMPILE__)
+#if defined(__CUDA_ARCH__) || defined(__HIP_DEVICE_COMPILE__) || defined(__HIP__)
 #define BT_GELU_HD __host__ __device__
 #else
 #define BT_GELU_HD
@@ -113,16 +113,22 @@ namespace BeanTensor::Math::Activations {
         [[nodiscard]] BT_GELU_HD inline T poly_erf(const T x) {
             using std::abs;
             using std::exp;
+            using std::fma;
             const auto ax = abs(x);
             const auto p = static_cast<T>(0.3275911);
-            const auto t = T{1} / (T{1} + p * ax);
+            const auto t = T{1} / fma(p, ax, T{1});
             const auto a1 = static_cast<T>(0.254829592);
             const auto a2 = static_cast<T>(-0.284496736);
             const auto a3 = static_cast<T>(1.421413741);
             const auto a4 = static_cast<T>(-1.453152027);
             const auto a5 = static_cast<T>(1.061405429);
-            const auto poly = t * (a1 + t * (a2 + t * (a3 + t * (a4 + t * a5))));
-            const auto erf_abs = T{1} - poly * exp(-ax * ax);
+            // Explicit fma for every multiply-add: fused multiply-add is one
+            // correctly-rounded operation on every compiler and backend, so
+            // this tier's bits cannot drift with per-compiler contraction
+            // choices the way implicit a*b+c expressions can. Keep it that
+            // way - no bare a*b+c in this function.
+            const auto poly = t * fma(t, fma(t, fma(t, fma(t, a5, a4), a3), a2), a1);
+            const auto erf_abs = fma(-poly, exp(-ax * ax), T{1});
             if (x < T{0}) {
                 return -erf_abs;
             }
@@ -233,6 +239,7 @@ namespace BeanTensor::Math::Activations {
         template<typename T>
         [[nodiscard]] BT_GELU_HD inline T gelu_deriv_poly_lane(const T x) {
             using std::exp;
+            using std::fma;
             if (bt_dev_std::isnan(x)) {
                 return x;
             }
@@ -252,7 +259,8 @@ namespace BeanTensor::Math::Activations {
             const auto sqrt2 = std::numbers::sqrt2_v<T>;
             const auto sqrt2pi = static_cast<T>(2.5066282746310002);
             const auto phi = exp(T{-0.5} * x * x) / sqrt2pi;
-            return T{0.5} * (T{1} + poly_erf(x / sqrt2)) + x * phi;
+            // Explicit fma: see the note in poly_erf.
+            return fma(x, phi, T{0.5} * (T{1} + poly_erf(x / sqrt2)));
         }
 
     }

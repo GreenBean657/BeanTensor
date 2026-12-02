@@ -344,7 +344,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         if (x.device == Device::GPU) {
-#if defined(USE_CUDA) || defined(USE_HIP)
+#if defined(USE_CUDA)
             // The GPU launcher takes offset-applied raw device pointers
             // (BatchNormGArgs) and stream-syncs before returning, so the
             // deltas are complete when accumulate_grad runs below.
@@ -361,6 +361,9 @@ namespace BeanTensor::Tensors::detail {
                 dbeta ? static_cast<uint8_t*>(dbeta->data) + dbeta->offset * g_eb : nullptr,
                 channels, inner, count, eps};
             batch_norm_g_train_gpu(args);
+#elif defined(USE_HIP)
+            // No HIP batch normalization backward exists yet (CUDA only).
+            throw ErrorHandling::NotImplemented();
 #else
             throw ErrorHandling::GPUTaskOnCPUBuild();
 #endif
@@ -480,7 +483,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         if (x.device == Device::GPU) {
-#if defined(USE_CUDA) || defined(USE_HIP)
+#if defined(USE_CUDA)
             // The GPU launcher takes offset-applied raw device pointers
             // (BatchNormGArgs), the saved running buffers included, and
             // stream-syncs before returning, so the deltas are complete when
@@ -499,6 +502,9 @@ namespace BeanTensor::Tensors::detail {
                 dbeta ? static_cast<uint8_t*>(dbeta->data) + dbeta->offset * g_eb : nullptr,
                 channels, inner, count, eps};
             batch_norm_g_eval_gpu(args);
+#elif defined(USE_HIP)
+            // No HIP batch normalization backward exists yet (CUDA only).
+            throw ErrorHandling::NotImplemented();
 #else
             throw ErrorHandling::GPUTaskOnCPUBuild();
 #endif

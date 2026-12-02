@@ -1,7 +1,7 @@
 /**
  * @file GeluGAVX2.cpp
  * @author GreenBean
- * @brief AVX2+FMA kernels for GELU backward (fp32/fp64).
+ * @brief AVX2+FMA kernels for GELU backward (fp32).
  * Compiled with -mavx2 -mfma -mf16c; execution is gated at runtime via
  * gelu_g_avx2_available().
  *
@@ -9,7 +9,9 @@
  * with std::exp.  Vector loads/stores amortize memory traffic; the arithmetic is
  * lane-wise scalar so the result stays within the polynomial's documented
  * absolute error bound.
- * @version 0.1
+ * @internal The fp64 kernel lives in GeluGAVX2F64.cpp, which
+ * carries the -ffp-contract=off bit-parity pin this TU must not have.
+ * @version 1.0
  * @date 2026-11-10
  */
 #include <immintrin.h>
@@ -52,31 +54,6 @@ namespace BeanTensor::Math::Autograd {
         }
         for (; i < end; ++i) {
             dx[i] = dy[i] * gelu_deriv_poly_lane(x[i]);
-        }
-    }
-
-    /**
-     * Computes dx[i] = dy[i] * gelu'(x[i]) over [begin, end), 4 lanes per step.
-     * The tail runs scalar.  Uses the polynomial-erf derivative backend.
-     * @brief AVX2 range GELU backward (fp64).
-     * @param dx Output gradient buffer.
-     * @param x Forward input buffer.
-     * @param dy Upstream gradient buffer.
-     * @param begin First element computed.
-     * @param end One past the last element computed.
-     */
-    void gelu_g_f64_range_avx2(float64_t* dx, const float64_t* x, const float64_t* dy, const size_t begin, const size_t end) {
-        using BeanTensor::Math::Activations::detail::gelu_deriv_exact_lane;
-        auto i = begin;
-        for (; i + 4 <= end; i += 4) {
-            alignas(32) float64_t buf_dx[4];
-            for (auto j = size_t{0}; j < 4; ++j) {
-                buf_dx[j] = dy[i + j] * gelu_deriv_exact_lane(x[i + j]);
-            }
-            _mm256_storeu_pd(dx + i, _mm256_load_pd(buf_dx));
-        }
-        for (; i < end; ++i) {
-            dx[i] = dy[i] * gelu_deriv_exact_lane(x[i]);
         }
     }
 }

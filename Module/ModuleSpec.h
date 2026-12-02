@@ -27,6 +27,17 @@ namespace BeanTensor::Modules {
      * @brief One node of a module's .bt architecture spec.
      */
     struct ModuleSpec {
+        // Special members are defined out-of-line (Module.cpp): the recursive
+        // vector<pair<string, ModuleSpec>> member is only legal via incomplete-
+        // type deferral, and clang's HIP device pass instantiates the vector's
+        // members eagerly if they are implicitly defined at class completion.
+        ModuleSpec();
+        ~ModuleSpec();
+        ModuleSpec(const ModuleSpec&);
+        ModuleSpec& operator=(const ModuleSpec&);
+        ModuleSpec(ModuleSpec&&) noexcept;
+        ModuleSpec& operator=(ModuleSpec&&) noexcept;
+
         /**
          * The layer's factory key, equal to the class's name()
          * ("Linear", "Conv2d", "Sequential", ...).

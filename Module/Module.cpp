@@ -379,6 +379,14 @@ namespace BeanTensor::Modules {
         this->forward_cache.push_back(std::move(slot));
         return ref;
     }
+
+    // Out-of-line defaults for ModuleSpec: see the note in ModuleSpec.h.
+    ModuleSpec::ModuleSpec() = default;
+    ModuleSpec::~ModuleSpec() = default;
+    ModuleSpec::ModuleSpec(const ModuleSpec&) = default;
+    ModuleSpec& ModuleSpec::operator=(const ModuleSpec&) = default;
+    ModuleSpec::ModuleSpec(ModuleSpec&&) noexcept = default;
+    ModuleSpec& ModuleSpec::operator=(ModuleSpec&&) noexcept = default;
     /**
      * @param spec The spec to search.
      * @param key The hyperparameter name.

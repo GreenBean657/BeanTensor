@@ -6,8 +6,7 @@ set -euo pipefail
 ROOT="${1:-.}"
 cd "$ROOT"
 
-DIRS=(Tensor Helpers Intrinsics Math Module tests)
-FILES=(main.cpp)
+DIRS=(Tensor Helpers Intrinsics Math Module tests demos)
 
 for d in "${DIRS[@]}"; do
     if [[ ! -d "$d" ]]; then
@@ -21,7 +20,7 @@ if grep -rEn \
     --include='*.cu'  --include='*.cuh' \
     --include='*.hip' --include='*.hip.hpp' \
     '\b(long[[:space:]]+double|float80)\b' \
-    "${DIRS[@]}" "${FILES[@]}"; then
+    "${DIRS[@]}"; then
     echo "nofloat80_sh ERROR: Attempted usage of float80_t / long double - remember, this is incompatible with GPUs and thus encourages CPU>GPU pathway divergence." >&2
     exit 1
 fi

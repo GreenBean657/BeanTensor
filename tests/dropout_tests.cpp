@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "Helpers/Errors.h"
+#include "Intrinsics/Native/DTypeConversions.h"
 #include "Math/Dropout/Dropout.h"
 #include "Module/Dropout.h"
 #include "Module/Module.h"
@@ -58,8 +59,8 @@ static void fill_ones(Tensor& t) {
     const auto numel = t.element_count();
     for (auto i = size_t{0}; i < numel; ++i) {
         switch (t.get_dtype()) {
-            case DType::Float16:    t.set<float16_t>({i}, static_cast<float16_t>(0x3C00u)); break;
-            case DType::BFloat16:   t.set<bfloat16_t>({i}, static_cast<bfloat16_t>(0x3F80u)); break;
+            case DType::Float16:    t.set<float16_t>({i}, BeanTensor::Intrinsics::detail::unaccel_fp32_to_fp16_untracked(float32_t{1.0f})); break;
+            case DType::BFloat16:   t.set<bfloat16_t>({i}, BeanTensor::Intrinsics::detail::unaccel_fp32_to_bf16_untracked(float32_t{1.0f})); break;
             case DType::Float32:    t.set<float32_t>({i}, float32_t{1.0f}); break;
             case DType::Float64:    t.set<float64_t>({i}, float64_t{1.0}); break;
             case DType::Int32:      t.set<int32_t>({i}, int32_t{1}); break;

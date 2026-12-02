@@ -56,7 +56,7 @@ namespace BeanTensor::Math::Dropout {
         void mask_range_packed(P* out, const P* rand, const float64_t p, const float64_t scale,
                                const size_t begin, const size_t end) {
             for (auto i = begin; i < end; ++i) {
-                out[i] = mask_scalar_packed<P>(rand[i], p, scale);
+                Intrinsics::detail::store_bits(out[i], mask_scalar_packed<P>(rand[i], p, scale));
             }
         }
     }

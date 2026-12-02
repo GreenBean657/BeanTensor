@@ -1,7 +1,7 @@
 /**
  * @file GeluAVX2.cpp
  * @author GreenBean
- * @brief AVX2+FMA kernels for GELU (fp32/fp64).
+ * @brief AVX2+FMA kernels for GELU (fp32).
  * Compiled with -mavx2 -mfma -mf16c; execution is gated at runtime via
  * gelu_avx2_available().
  *
@@ -9,7 +9,9 @@
  * std::exp.  Vector loads/stores amortize memory traffic; the arithmetic is
  * lane-wise scalar so the result stays within the polynomial's documented
  * absolute error bound.
- * @version 0.1
+ * @internal The fp64 kernel lives in GeluAVX2F64.cpp, which
+ * carries the -ffp-contract=off bit-parity pin this TU must not have.
+ * @version 1.0
  * @date 2026-11-10
  */
 #include <immintrin.h>
@@ -50,30 +52,6 @@ namespace BeanTensor::Math::Activations {
         }
         for (; i < end; ++i) {
             out[i] = detail::gelu_poly_lane(in[i]);
-        }
-    }
-
-    /**
-     * Computes out[i] = gelu(in[i]) over [begin, end), 4 lanes per step.  The
-     * tail runs scalar.  Uses the polynomial-erf backend (A&S 7.1.26) with the
-     * same saturation branches as the scalar kernel.
-     * @brief AVX2 range GELU (fp64).
-     * @param out Output buffer.
-     * @param in Input buffer.
-     * @param begin First element computed.
-     * @param end One past the last element computed.
-     */
-    void gelu_f64_range_avx2(float64_t* out, const float64_t* in, const size_t begin, const size_t end) {
-        auto i = begin;
-        for (; i + 4 <= end; i += 4) {
-            alignas(32) float64_t buf_out[4];
-            for (auto j = size_t{0}; j < 4; ++j) {
-                buf_out[j] = detail::gelu_exact_lane(in[i + j]);
-            }
-            _mm256_storeu_pd(out + i, _mm256_load_pd(buf_out));
-        }
-        for (; i < end; ++i) {
-            out[i] = detail::gelu_exact_lane(in[i]);
         }
     }
 }
