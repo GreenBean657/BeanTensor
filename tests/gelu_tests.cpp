@@ -565,6 +565,9 @@ static void check_gelu_kernel_tier(void (*kernel)(T*, const T*, size_t, size_t),
                 if (idet::bit_cast_memcpy<Bits>(y_simd[i]) != idet::bit_cast_memcpy<Bits>(y_ref[i])) { ++bad; }
                 if (idet::bit_cast_memcpy<Bits>(dx_simd[i]) != idet::bit_cast_memcpy<Bits>(dx_ref[i])) { ++bad; }
             } else {
+                // Comply with A&S 7.1.26's documented polynomial absolute error bound of 1.5e-7,
+                // scaled by the gelu envelope (~x/2 near the cutoff), plus FP32 rounding across the lane expression.
+                // FMA is still bit exact per run, just not fully aligned with true math. Acceptable loss, possible to fix here.
                 if (!near64(static_cast<float64_t>(y_simd[i]), static_cast<float64_t>(y_ref[i]), 5e-7)) { ++bad; }
                 if (!near64(static_cast<float64_t>(dx_simd[i]), static_cast<float64_t>(dx_ref[i]), 5e-7)) { ++bad; }
             }

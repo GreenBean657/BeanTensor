@@ -1436,29 +1436,6 @@ static bool gpu_available() {
 #endif
 }
 
-#if defined(USE_HIP)
-// The HIP batch normalization GPU backend is not implemented: BatchNorm.hpp
-// and the BatchNormGCPU.cpp dispatch stubs must throw
-// ErrorHandling::NotImplemented loudly rather than abort or silently
-// mis-compute. The backward stubs are unreachable until the forward works,
-// so only the forward paths are asserted here. Delete this test when the
-// HIP port lands and restore the full gpu_* coverage below.
-static void hip_gpu_stub_throws_not_implemented() {
-    const auto channels = size_t{2};
-    auto x = Tensor({size_t{2}, channels}, DType::Float32, Device::GPU);
-    auto gamma = Tensor({channels}, DType::Float32, Device::GPU);
-    auto beta = Tensor({channels}, DType::Float32, Device::GPU);
-    auto running_mean = Tensor({channels}, DType::Float32, Device::GPU);
-    auto running_var = Tensor({channels}, DType::Float32, Device::GPU);
-    ones_zeros_gamma_beta(gamma, beta, running_mean, running_var, channels);
-    const auto eps = float64_t{1e-5};
-    CHECK_THROWS(x.batch_norm(gamma, beta, running_mean, running_var, true, 0.1, eps),
-                 BeanTensor::ErrorHandling::NotImplemented);
-    CHECK_THROWS(x.batch_norm(gamma, beta, running_mean, running_var, false, 0.1, eps),
-                 BeanTensor::ErrorHandling::NotImplemented);
-}
-#endif
-
 static void gpu_train_forward_rank2_matches_reference() {
     const auto n_size = size_t{4};
     const auto channels = size_t{3};
@@ -2051,10 +2028,6 @@ int main() {
     module_print_includes_batchnorm();
 #if defined(USE_CUDA) || defined(USE_HIP)
     if (gpu_available()) {
-#if defined(USE_HIP)
-        std::cout << "HIP build: batch_norm GPU backend is stubbed; running the NotImplemented stub test only\n";
-        hip_gpu_stub_throws_not_implemented();
-#else
         std::cout << "GPU backend detected: running Device::GPU batch_norm tests\n";
         gpu_train_forward_rank2_matches_reference();
         gpu_train_forward_rank4_matches_reference();
@@ -2066,7 +2039,6 @@ int main() {
         gpu_train_backward_respects_grad_dtype();
         gpu_eval_backward_dx_is_gamma_invstd_dy();
         gpu_eval_backward_matches_numeric_gradient();
-#endif
     }
 #endif
     if (failures == 0) {

@@ -547,6 +547,14 @@ set_source_files_properties(Math/Normalization/BatchNorm/BatchNormCPU.cpp
 set_source_files_properties(Math/Normalization/BatchNorm/BatchNormCUDA.cu
         Math/Autograd/BatchNormG/BatchNormGCUDA.cu
         PROPERTIES COMPILE_OPTIONS "-fmad=false")
+if (USE_HIP)
+    # Same pin for the HIP twins, in the SAME entry as --offload-arch=native
+    # (the clobber rule above). Set here rather than in the USE_HIP flag
+    # blocks so the pin can never be separated from the arch flag.
+    set_source_files_properties(Math/Normalization/BatchNorm/BatchNormHIP.cpp
+            Math/Autograd/BatchNormG/BatchNormGHIP.cpp
+            PROPERTIES COMPILE_OPTIONS "--offload-arch=native;${BT_FP_CONTRACT_OFF}")
+endif()
 
 if (USE_CUDA)
     list(APPEND CORE_SOURCES
@@ -637,6 +645,8 @@ elseif (USE_HIP)
             Math/Convolution/Col2Im/OpHIP.cpp
             Math/Convolution/Conv2d/OpHIP.cpp
             Math/Convolution/Conv2dGHIP.cpp
+            Math/Normalization/BatchNorm/BatchNormHIP.cpp
+            Math/Autograd/BatchNormG/BatchNormGHIP.cpp
     )
 elseif(USE_STRIX_HALO)
     message(FATAL_ERROR "NotImplementedError - Core Sources")
@@ -780,6 +790,8 @@ if(USE_HIP)
             Math/Convolution/Col2Im/OpHIP.cpp
             Math/Convolution/Conv2d/OpHIP.cpp
             Math/Convolution/Conv2dGHIP.cpp
+            Math/Normalization/BatchNorm/BatchNormHIP.cpp
+            Math/Autograd/BatchNormG/BatchNormGHIP.cpp
             Module/Module.cpp
             Module/Linear.cpp
             Module/BatchNorm.cpp
@@ -1154,15 +1166,15 @@ option(BUILD_DEMOS "Build the demo applications (mnist, cnn, csv)" ${PROJECT_IS_
 if (BUILD_DEMOS)
     add_executable(BeanTensorV5 demos/mnist.cpp)
     target_link_libraries(BeanTensorV5 PRIVATE BeanTensorV5Core)
-    target_compile_options(BeanTensorV5 PRIVATE ${BT_O2})
+    target_compile_options(BeanTensorV5 PRIVATE ${BT_O3})
 
     add_executable(BeanTensorV5CNN demos/cnn.cpp)
     target_link_libraries(BeanTensorV5CNN PRIVATE BeanTensorV5Core)
-    target_compile_options(BeanTensorV5CNN PRIVATE ${BT_O2})
+    target_compile_options(BeanTensorV5CNN PRIVATE ${BT_O3})
 
     add_executable(BeanTensorV5CSVDemo demos/csv_demo.cpp)
     target_link_libraries(BeanTensorV5CSVDemo PRIVATE BeanTensorV5Core)
-    target_compile_options(BeanTensorV5CSVDemo PRIVATE ${BT_O2})
+    target_compile_options(BeanTensorV5CSVDemo PRIVATE ${BT_O3})
 
     if(USE_HIP)
         target_compile_definitions(BeanTensorV5 PRIVATE USE_HIP)
@@ -1823,14 +1835,8 @@ if(BUILD_TESTING)
     if (TARGET BeanTensorV5)
         add_test(NAME mnist_demo COMMAND BeanTensorV5)
         set_tests_properties(mnist_demo PROPERTIES LABELS mnist WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-        # The CNN demo trains with BatchNorm, whose HIP GPU backend is stubbed
-        # (throws NotImplemented); registering the test under USE_HIP would
-        # guarantee a red suite until the port lands. CPU and CUDA runs are
-        # unaffected.
-        if (NOT USE_HIP)
-            add_test(NAME mnist_cnn COMMAND BeanTensorV5CNN --train-rows 2048 --test-rows 512 --epochs 1)
-            set_tests_properties(mnist_cnn PROPERTIES LABELS mnist WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-        endif()
+        add_test(NAME mnist_cnn COMMAND BeanTensorV5CNN --train-rows 2048 --test-rows 512 --epochs 1)
+        set_tests_properties(mnist_cnn PROPERTIES LABELS mnist WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
         add_test(NAME csv_demo COMMAND BeanTensorV5CSVDemo)
         set_tests_properties(csv_demo PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     endif()

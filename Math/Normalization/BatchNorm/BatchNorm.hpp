@@ -24,20 +24,4 @@ namespace BeanTensor::Tensors {
         }
     }
 }
-#elif defined(USE_HIP)
-namespace BeanTensor::Tensors {
-    class Tensor;
-    namespace detail {
-        // The HIP batch normalization backend is not implemented yet (CUDA
-        // only); a GPU tensor under a HIP build gets a loud throw, not a
-        // missing-symbol link error.
-        /**
-         * @brief HIP-build stub for the GPU batch normalization forward. Always throws.
-         */
-        inline void batch_norm_gpu(const Tensor&, const Tensor&, const Tensor&, const Tensor&,
-                                   Tensor&, Tensor&, bool, float64_t, float64_t) {
-            throw ErrorHandling::NotImplemented();
-        }
-    }
-}
 #endif
