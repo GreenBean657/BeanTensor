@@ -674,6 +674,11 @@ elseif(USE_STRIX_HALO)
 endif()
 
 add_library(BeanTensorV5Core STATIC ${CORE_SOURCES})
+# The pool calls pthread_get/setaffinity_np directly; glibc >= 2.34 folds
+# pthreads into libc so a missing link goes unnoticed locally, but older
+# glibc (e.g. manylinux_2_28 wheel builds) keeps a separate libpthread.
+find_package(Threads REQUIRED)
+target_link_libraries(BeanTensorV5Core PUBLIC Threads::Threads)
 if(USE_CUDA)
     target_compile_definitions(BeanTensorV5Core PRIVATE USE_CUDA)
     # nvcc 12.x supports at most -std=c++20; pin it explicitly.
