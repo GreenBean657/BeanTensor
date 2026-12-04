@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "beantensor"
-version = "1.0.0rc1"
+version = "1.0.0rc2"
 description = "C++23 ML framework with CPU (AVX2/AVX-512), CUDA, and HIP backends"
 readme = "README.md"
 requires-python = ">=3.10"

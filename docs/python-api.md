@@ -1,6 +1,6 @@
 # Python API
 
-The opt-in `beantensor` extension module (`Bindings/pybind_module.cpp`, built with `-DBUILD_PYTHON_BINDINGS=ON`, pybind11 >= 3.0 from pip) exposes the training surface the repository's Python programs use: `python/digits.py` and `python/cnn.py` replay the C++ MNIST demos through it, and `python/btui.py` builds an interactive training TUI on top of it. This page is the reference for that module; `bt.__version__` is `"1.0.0rc1"`.
+The opt-in `beantensor` extension module (`Bindings/pybind_module.cpp`, built with `-DBUILD_PYTHON_BINDINGS=ON`, pybind11 >= 3.0 from pip) exposes the training surface the repository's Python programs use: `python/digits.py` and `python/cnn.py` replay the C++ MNIST demos through it, and `python/btui.py` builds an interactive training TUI on top of it. This page is the reference for that module; `bt.__version__` is `"1.0.0rc2"`.
 
 Everything below was checked against `Bindings/pybind_module.cpp` — signatures, parameter names, and defaults are the real ones. If a feature you expect is not listed, see [Not yet bound](#not-yet-bound).
 

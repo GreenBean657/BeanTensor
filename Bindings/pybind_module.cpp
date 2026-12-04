@@ -681,7 +681,7 @@ namespace {
 } // namespace
 
 PYBIND11_MODULE(beantensor, m) {
-    m.attr("__version__") = "1.0.0rc1";
+    m.attr("__version__") = "1.0.0rc2";
 
     py::enum_<DType>(m, "DType")
         .value("BFloat16", DType::BFloat16)
