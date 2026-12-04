@@ -1,25 +1,21 @@
 /**
  * @file BatchNormHIP.cpp
  * @author GreenBean
- * @brief HIP backend for the batch normalization forward. Mirrors the CPU
- * two-phase structure (Math/Normalization/BatchNorm/BatchNormCPU.cpp): train
- * mode runs a per-channel-block stats kernel (block-strided partials merged
- * by a shared-memory tree — the float-order exemption covers this merge
- * order) whose thread 0 computes the pinned mean/variance/invstd and applies
- * the pinned three-step running-stat blend in place, then a grid-stride
- * normalize kernel writes the output; eval mode reads per-channel
- * mean/invstd from the running buffers (invstd = 1/sqrt(var + eps) in the
- * working precision) and runs the same normalize kernel, leaving the buffers
- * untouched. Every non-reduction expression reproduces
- * Math/Normalization/BatchNorm/BatchNormShared.h verbatim (the dev_* twins
- * below are expression-for-expression copies; -ffp-contract=off on this TU
- * bars contraction). Divergent twin of BatchNormCUDA.cu — same fp32/fp64
- * compute widths, same RNE narrowing.
- * @internal This TU must keep -ffp-contract=off in the SAME COMPILE_OPTIONS
- * entry as its --offload-arch=native property (the clobber rule documented in
- * the batchnorm comment block in CMakeLists).
- * @version 0.1
- * @date 2026-12-02
+ * @brief HIP backend for the batch normalization forward.
+ * @internal
+ * Train mode runs a per-channel-block stats kernel (block-strided partials
+ * merged by a shared-memory tree; the merge order is the backend-defined
+ * float reduction order) whose thread 0 computes the pinned
+ * mean/variance/invstd and applies the pinned three-step running-stat blend
+ * in place, then a grid-stride normalize kernel writes the output. Eval mode
+ * reads per-channel mean/invstd from the running buffers (invstd =
+ * 1/sqrt(var + eps) in the working precision) and runs the same normalize
+ * kernel, leaving the buffers untouched. Every non-reduction expression
+ * matches Math/Normalization/BatchNorm/BatchNormShared.h verbatim (the dev_*
+ * helpers below are expression-for-expression copies).
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -43,11 +39,11 @@ namespace BeanTensor::Tensors::detail {
     namespace {
         /**
          * Identity when the storage matches the working precision, device
-         * widen for fp16/bf16 lanes, explicit conversion otherwise (e.g. fp32
-         * into an fp64 working precision). Device twin of the CPU forward's
+         * widen for FP16/BF16 lanes, explicit conversion otherwise (e.g. FP32
+         * into an FP64 working precision). Device twin of the CPU forward's
          * to_working (BatchNormCPU.cpp).
          * @brief Widen one storage element into the working precision W.
-         * @tparam W Working precision (fp32 unless the storage is fp64).
+         * @tparam W Working precision (FP32 unless the storage is FP64).
          * @tparam T Storage element type.
          * @param v Element.
          * @return The element in W.
@@ -67,7 +63,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Identity when the working precision matches the storage, RNE narrow
-         * for fp16/bf16 lanes (bf16 through the CPU-matching flush), explicit
+         * for FP16/BF16 lanes (BF16 through the CPU-matching flush), explicit
          * narrowing conversion otherwise. Device twin of the CPU forward's
          * from_working.
          * @brief Narrow one working-precision value into the storage dtype T.
@@ -261,14 +257,16 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * eps/momentum narrow once into the working precision here (the pinned
          * single narrowing), M is computed through per_channel_count. The
          * means/invstds scratch is worker-local alloc/free; the free syncs the
          * device, and the explicit stream sync leaves the output and the
          * blended buffers complete before the worker returns.
+         * @endinternal
          * @brief Host-side HIP batch normalization forward for one storage type.
          * @tparam T Storage element type.
-         * @tparam W Working precision: fp64 for fp64 storage, fp32 otherwise.
+         * @tparam W Working precision: FP64 for FP64 storage, FP32 otherwise.
          * @param x_data Input elements (offset applied).
          * @param g_data Per-channel scale (offset applied).
          * @param b_data Per-channel shift (offset applied).
@@ -312,8 +310,8 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * Dispatches on dtype to the typed runner: fp64 accumulates in fp64,
-     * everything else in fp32 (fp16/bf16 lanes widen/narrow on device, RNE on
+     * Dispatches on dtype to the typed runner: FP64 accumulates in FP64,
+     * everything else in FP32 (FP16/BF16 lanes widen/narrow on device, RNE on
      * store). Queues the kernel sequence on the default stream via the CPU
      * thread pool (High priority) and returns; the shared future lands on
      * every tensor the kernels touch (the running buffers included — the

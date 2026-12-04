@@ -2,9 +2,9 @@
  * @file SoftmaxGCPU.cpp
  * @author GreenBean
  * @brief CPU backend for standalone softmax backward, plus the softmax backward
- * trampoline (softmax_g_node).
- * @version 0.1
- * @date 2026-10-28
+ * callback (softmax_g_node).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>
@@ -31,8 +31,8 @@ namespace BeanTensor::Tensors::detail {
 
     namespace {
         /**
-         * @brief Row softmax backward: dx_j = y_j * (dy_j - sum_c dy_c * y_c),
-         * with y recomputed from the forward input row. Non-packed dtypes.
+         * @brief Row softmax backward (non-packed dtypes): dx_j = y_j * (dy_j - sum_c dy_c * y_c),
+         * with y recomputed from the forward input row.
          * @param x_row Forward input row.
          * @param dy_row Upstream gradient row.
          * @param dx_row Output gradient row (written).
@@ -81,7 +81,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Row softmax backward for packed x2 / int4x2 rows.
+         * @brief Row softmax backward for packed x2 / INT4x2 rows.
          * @param x_row Forward input row of packed storage elements.
          * @param dy_row Upstream gradient row of packed storage elements.
          * @param dx_row Output gradient row (written).
@@ -195,13 +195,15 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
+     * @internal
      * inputs are (x). Only x receives a gradient. The kernel keeps its
      * operand-dtype semantics — it runs on x/dy in their OWN dtype (the integer
      * and packed-lane class structure are forward-op contracts), with dy and x
      * boundary-cast from grad_dtype into the work dtype first (GradDType.h, the
      * single conversion rule); the computed dx delta is then boundary-cast into
      * grad_dtype so the delta leaving the node IS the assigned dtype.
-     * @brief Backward trampoline for standalone softmax.
+     * @endinternal
+     * @brief Node entry point for standalone softmax.
      * @param output_grad Gradient of this node's output tensor, in grad_dtype.
      * @param inputs Input tensors of the forward op.
      * @param n_inputs Number of entries in inputs.
@@ -244,8 +246,10 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
+     * @internal
      * wire_node's function-pointer type takes a mutable output_grad while
-     * softmax_g_node only reads it. The trampoline forwards unchanged.
+     * softmax_g_node only reads it. The bridge forwards unchanged.
+     * @endinternal
      * @brief Signature bridge between wire_node and softmax_g_node.
      */
     void softmax_g_bridge(Node* node, Tensor* output_grad, Tensor** inputs, const size_t n_inputs, const DataTypes::DType grad_dtype) {

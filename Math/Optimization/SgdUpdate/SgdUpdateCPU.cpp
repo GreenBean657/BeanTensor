@@ -2,10 +2,9 @@
  * @file SgdUpdateCPU.cpp
  * @author GreenBean
  * @brief CPU backend for sgd_update. Hosts the Tensor::sgd_update and
- * Tensor::sgd_step method definitions (mirrors how Tensor::matmul lives in
- * MatmulCPU.cpp).
- * @version 0.1.2
- * @date 2026-10-25
+ * Tensor::sgd_step method definitions.
+ * @version 0.1.3
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>
@@ -32,8 +31,7 @@ namespace BeanTensor::Tensors::detail {
     namespace {
         /**
          * Single rounding via fma matches the FMA-based AVX kernels bit-for-bit.
-         * @note Computes w[i] = fma(neg_lr, g[i], w[i]).
-         * @brief Scalar range SGD (fp32/fp64).
+         * @brief Scalar range SGD (FP32/FP64).
          * @param w Weights, updated in place.
          * @param g Gradients, read only.
          * @param neg_lr Negated learning rate.
@@ -52,8 +50,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Widen to fp32, fmaf, narrow RNE (unaccel pathway). Same conversion-pathway semantics as the GEMM half kernels.
-         * @brief Scalar range SGD (fp16/bf16, fp32 compute).
+         * Widen to FP32, fmaf, narrow RNE (unaccel pathway). Same conversion-pathway semantics as the GEMM half kernels.
+         * @brief Scalar range SGD (FP16/BF16, FP32 compute).
          * @param w Weights, updated in place.
          * @param g Gradients, read only.
          * @param neg_lr Negated learning rate.
@@ -69,7 +67,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Per-lane widen/fmaf/narrow, repacked on store.
-         * @brief Scalar range SGD (fp16x2/bf16x2, per-lane fp32 compute).
+         * @brief Scalar range SGD (FP16x2/BF16x2, per-lane FP32 compute).
          * @param w Weights, updated in place.
          * @param g Gradients, read only.
          * @param neg_lr Negated learning rate.
@@ -90,10 +88,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Computes w - lr*g in fp64 with a single fma rounding, clamps to the dtype range, narrows round-toward-zero.
+         * Computes w - lr*g in FP64 with a single fma rounding, clamps to the dtype range, narrows round-toward-zero.
          * At sub-1 magnitudes negative updates truncate up toward 0 while positive ones truncate down (up to 1 in the result).
          * A NaN update (NaN lr or grad lane) leaves the element unchanged, no integer NaN exists to store.
-         * @brief Scalar range SGD (all integer dtypes, fp64 compute, clamp+truncate).
+         * @brief Scalar range SGD (all integer dtypes, FP64 compute, clamp+truncate).
          * @param w Weights, updated in place.
          * @param g Gradients, read only.
          * @param lr Learning rate (not negated).
@@ -120,9 +118,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Per-lane fp64 compute, clamp to [-8, 7], narrow round-toward-zero (same contract as sgd_range_int).
+         * Per-lane FP64 compute, clamp to [-8, 7], narrow round-toward-zero (same contract as sgd_range_int).
          * A NaN update leaves that lane unchanged.
-         * @brief Scalar range SGD (int4x2, per-lane fp64 compute).
+         * @brief Scalar range SGD (INT4x2, per-lane FP64 compute).
          * @param w Weights, updated in place.
          * @param g Gradients, read only.
          * @param lr Learning rate (not negated).
@@ -131,12 +129,11 @@ namespace BeanTensor::Tensors::detail {
          */
         void sgd_range_i4x2(int4x2_t* w, const int4x2_t* g, const float64_t lr, const size_t begin, const size_t end) {
             /**
-             * Applies one clamped fp64 SGD step to a single signed int4 lane.
-             * @brief Update one int4 lane.
+             * Applies one clamped FP64 SGD step to a single signed INT4 lane.
+             * @brief Update one INT4 lane.
              * @param w_lane Current weight lane, [-8, 7].
              * @param g_lane Gradient lane, [-8, 7].
              * @return Updated lane in [-8, 7]; w_lane itself when the update is NaN.
-             * @note Lambda subcall. Self-execution prohibited.
              */
             const auto lane_step = [lr](const int8_t w_lane, const int8_t g_lane) {
                 const auto upd = std::fma(-lr, static_cast<float64_t>(g_lane), static_cast<float64_t>(w_lane));
@@ -202,7 +199,7 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * Dispatches on dtype: AVX512 > AVX2 > scalar for fp32/fp64, scalar paths for the rest.
+     * Dispatches on dtype: AVX512 > AVX2 > scalar for FP32/FP64, scalar paths for the rest.
      * Chunked across the CPU thread pool.
      * @brief CPU in-place SGD step, w -= lr * grad.
      * @param w Weights, updated in place.
@@ -311,9 +308,9 @@ namespace BeanTensor::Tensors {
     /**
      * Both tensors are synced before dispatch; requires identical shape, device, contiguous.
      * A grad dtype differing from the weight dtype (backward(DType) makes the grad
-     * dtype a per-call knob) no longer throws: a private copy of grad is converted
-     * into the weight dtype via the single grad-conversion rule (GradDType.h) and
-     * the update proceeds on that temp.
+     * dtype a per-call knob) converts a private copy of grad into the weight dtype
+     * via the single grad-conversion rule (GradDType.h) and the update proceeds on
+     * that temp.
      * @brief In-place SGD step, this -= lr * grad.
      * @param gradient Gradient tensor.
      * @param lr Learning rate.

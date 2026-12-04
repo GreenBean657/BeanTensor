@@ -1,13 +1,15 @@
 /**
  * @file gradient_parity_perf.cpp
  * @author GreenBean
- * @brief Gradient parity performance harness. Reads the shape plan emitted by
- * the forward op benchmark (`BeanTensorV5Benchmarks --emit-shapes`) and times
- * one forward + one backward pass for each differentiable family. Output is a
- * CSV matching `comparison/gradient_parity_perf.py` so the runner can build a
+ * @brief Gradient parity performance harness.
+ *
+ * Reads the shape plan emitted by the forward op benchmark
+ * (`BeanTensorV5Benchmarks --emit-shapes`) and times one forward and one
+ * backward pass for each differentiable family. Output is a CSV matching
+ * `comparison/gradient_parity_perf.py` so the runner can build a
  * side-by-side BeanTensor vs PyTorch table.
- * @version 0.1
- * @date 2026-11-14
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <charconv>

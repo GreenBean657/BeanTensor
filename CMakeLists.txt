@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 4.2)
 
-option(USE_HIP "Build with AMD ROCM" ON)
+option(USE_HIP "Build with AMD ROCM" OFF)
 option(USE_CUDA "Build with NVIDIA CUDA" OFF)
 option(USE_STRIX_HALO "Build with Xilinx StrixHalo NPU backend" OFF)
 option(BUILD_PYTHON_BINDINGS "Build the pybind11 'beantensor' Python module (requires pybind11 from pip)" OFF)
@@ -9,7 +9,7 @@ if (USE_HIP AND USE_CUDA)
     message(FATAL_ERROR "USE_HIP and USE_CUDA are mutually exclusive — enable only one.")
 endif()
 if (NOT USE_HIP AND NOT USE_CUDA AND NOT USE_STRIX_HALO)
-    message(WARNING "No backend selected — assuming CPU Compilation")
+    message(STATUS "No GPU backend selected — building CPU-only.")
 endif()
 
 if ((USE_HIP OR USE_CUDA) AND USE_STRIX_HALO)

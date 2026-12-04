@@ -2,12 +2,8 @@
  * @file SoftmaxCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for standalone rank-2 softmax.
- * Divergent twin of Math/Activations/Softmax/SoftmaxHIP.cpp — the two backends
- * are written separately per project rule (no HIP-only unification), but must
- * stay behaviorally identical: same fp32/fp64 compute widths, same RNE
- * narrowing, same NaN propagation.
- * @version 0.1
- * @date 2026-10-28
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <cstdint>

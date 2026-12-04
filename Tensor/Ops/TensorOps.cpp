@@ -1,11 +1,9 @@
 /**
  * @file TensorOps.cpp
  * @author GreenBean
- * @brief HIP GPU kernels + host wrappers for basic tensor operations.
- * Mirror pair of Tensor/Ops/TensorOps.cu (CUDA); both backends must stay behaviorally identical (same rounding via
- * explicit _rn intrinsics, same fail_check semantics, same async handoff to Threading::GetCPUThreadPool()).
- * @version 0.1.4
- * @date 2026-10-26
+ * @brief HIP GPU kernels and host wrappers for basic tensor operations.
+ * @version 0.1.5
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -26,8 +24,8 @@ namespace BeanTensor::Tensors::detail::gpu {
 
     namespace {
         /**
-         * Map a dtype to scalers. Used for packing validation.
-         * @brief Maps a dtype to the scaler lane used for packing.
+         * Map a dtype to its scalar lane type. Used for packing validation.
+         * @brief Maps a dtype to the scalar lane used for packing.
          * @tparam T The dtype to map. When unspecialized, lane type is T itself.
          */
         template<typename T> struct lane_of { using type = T; };
@@ -44,16 +42,16 @@ namespace BeanTensor::Tensors::detail::gpu {
         /**
          * float16x2_t -> float16_t, bfloat16x2_t -> bfloat16_t, all other T -> T.
          * @brief Alias for lane_of<T>::type, used to get the scalar lane type of a given dtype.
-         * @tparam T the dtype whos scalar lane is requested.
+         * @tparam T The dtype whose scalar lane is requested.
          */
         template<typename T> using lane_of_t = lane_of<T>::type;
 
         /**
          * Set a tensor to a static value on the GPU. This kernel is used for unpacked types.
          * @brief GPU kernel to set a tensor to a static value.
-         * @tparam Ptr Source pointer type.
-         * @param ptr Pointer to modify.
-         * @param end End index of the source pointer.
+         * @tparam Ptr Element type of the buffer.
+         * @param ptr Destination buffer to fill.
+         * @param end Number of elements.
          * @param val Value to set.
          */
         template<typename Ptr> requires (!BeanTensor::DataTypes::requires_unpack_v<Ptr>)
@@ -67,18 +65,18 @@ namespace BeanTensor::Tensors::detail::gpu {
         }
 
         /**
-         * @brief Always return false.
+         * @brief Always false.
          */
         template <typename>
         inline constexpr bool dependent_false_v = false;
 
         /**
          * @brief GPU kernel to set a packed tensor to a static value.
-         * @tparam Ptr Source pointer type (packed).
+         * @tparam Ptr Element type of the buffer (packed).
          * @tparam Val Value type (unpacked).
-         * @param ptr Source pointer (value that should be packed INTO)
-         * @param end End index of the source pointer.
-         * @param value Value pointer (value that the kernel reads to write INTO the source pointer)
+         * @param ptr Destination buffer of packed elements.
+         * @param end Number of elements.
+         * @param value Scalar to pack into both lanes and fill with.
          */
         template<typename Ptr, typename Val>
         requires (BeanTensor::DataTypes::requires_unpack_v<Ptr> && BeanTensor::DataTypes::can_be_packed_v<Val>)
@@ -105,9 +103,10 @@ namespace BeanTensor::Tensors::detail::gpu {
         }
 
         /**
-         * Loads a value through the GPU read-only cache path.
-         * When the value cannot be put in cache manually, default to allowing the GPU to decide behavior.
-         * @brief Load note: This function will force provided values into lgd - never write to something fed here.
+         * @brief Load a value through the GPU read-only cache path.
+         * Trivially copyable 2/4/8-byte values go through __ldg; anything else
+         * falls back to a plain dereference.
+         * @note Never write to memory fed here — __ldg assumes read-only data.
          * @tparam T The type of the value to load.
          * @param p A pointer to the value to load.
          * @return The loaded value.
@@ -368,10 +367,10 @@ namespace BeanTensor::Tensors::detail::gpu {
         }
 
         /**
-         * Clamp an int8_t lane into the signed int4 range [-8,7], mirroring
+         * Clamp an int8_t lane into the signed INT4 range [-8,7], mirroring
          * dev_int_to_int's clamp/flag idiom: out-of-range values clamp to the
          * bound and flag under any non-PERMISSIVE method.
-         * @brief int8_t -> int4 range clamp with CPU-matching flags.
+         * @brief int8_t -> INT4 range clamp with CPU-matching flags.
          * @param v Lane value to clamp.
          * @param flag Reference set to true on a conversion event the active method cares about.
          * @param m Active ConversionClampMethod.
@@ -497,18 +496,17 @@ namespace BeanTensor::Tensors::detail::gpu {
                     return dev_fp32_to_fp64(v, flag, m);
                 }
             } else if constexpr (std::is_integral_v<Src>) {
-                // int -> float: always representable in range.
+                // integer -> float: always representable in range.
                 return static_cast<Dst>(v);
             } else {
-                // float -> int: range-check against the integer bounds.
+                // float -> integer: range-check against the integer bounds.
                 return dev_float_to_int<Src, Dst>(v, flag, m);
             }
 
         }
 
         /**
-         * Pack two scaler lanes into one value. 2 unique BF16's to one BF16x2, for example.
-         * @note Packs two lanes into a single packed value.
+         * @brief Pack two scalar lanes into one packed value, e.g. two BF16 lanes into one BF16x2.
          * @tparam Dst Packed datatype.
          * @param lo Low lane of the packed value.
          * @param hi High lane of the packed value.
@@ -529,8 +527,8 @@ namespace BeanTensor::Tensors::detail::gpu {
         /**
          * Generic conversion kernel. Mirrors the CPU dispatcher's
          * element_convert/convert_range semantics exactly (Intrinsics/Dispatcher.h):
-         * unpacked->packed duplicates the converted value into both lanes,
-         * packed->unpacked converts the first lane, packed->packed converts both
+         * unpacked -> packed duplicates the converted value into both lanes,
+         * packed -> unpacked converts the first lane, packed -> packed converts both
          * lanes. Every element is written (clamped values included); conversion
          * events the active ConversionClampMethod cares about accumulate into a
          * thread-local flag and publish with a single atomicOr on exit - the
@@ -560,21 +558,21 @@ namespace BeanTensor::Tensors::detail::gpu {
                 if constexpr (std::is_same_v<Src, int4x2_t> && std::is_same_v<Dst, int4x2_t>) {
                     dst[i] = ldg_load(src + i);
                 } else if constexpr (std::is_same_v<Src, int4x2_t> && !DataTypes::requires_unpack_v<Dst>) {
-                    // int4x2 -> unpacked: convert the low lane only.
+                    // INT4x2 -> unpacked: convert the low lane only.
                     dst[i] = dev_scalar_convert<int8_t, Dst>(int4_lane_lo(ldg_load(src + i)), local_flag, method);
                 } else if constexpr (std::is_same_v<Src, int4x2_t>) {
-                    // int4x2 -> packed 16-bit: convert each lane.
+                    // INT4x2 -> packed 16-bit: convert each lane.
                     using HD = lane_of_t<Dst>;
                     const auto v = ldg_load(src + i);
                     const auto lo = dev_scalar_convert<int8_t, HD>(int4_lane_lo(v), local_flag, method);
                     const auto hi = dev_scalar_convert<int8_t, HD>(int4_lane_hi(v), local_flag, method);
                     dst[i] = pack_lanes<Dst>(lo, hi);
                 } else if constexpr (std::is_same_v<Dst, int4x2_t> && !DataTypes::requires_unpack_v<Src>) {
-                    // unpacked -> int4x2: convert to int8, clamp into [-8,7], duplicate lanes.
+                    // unpacked -> INT4x2: convert to INT8, clamp into [-8,7], duplicate lanes.
                     const auto lane = dev_clamp_int4(dev_scalar_convert<Src, int8_t>(ldg_load(src + i), local_flag, method), local_flag, method);
                     dst[i] = pack_int4x2(lane, lane);
                 } else if constexpr (std::is_same_v<Dst, int4x2_t>) {
-                    // packed 16-bit -> int4x2: convert each lane to int8, clamp into [-8,7], pack.
+                    // packed 16-bit -> INT4x2: convert each lane to INT8, clamp into [-8,7], pack.
                     using HS = lane_of_t<Src>;
                     const auto v = ldg_load(src + i);
                     const auto lo = dev_clamp_int4(dev_scalar_convert<HS, int8_t>(v.x, local_flag, method), local_flag, method);
@@ -765,7 +763,7 @@ namespace BeanTensor::Tensors::detail::gpu {
                     break;
                 }
                 case DType::Int4x2: {
-                    // Clamp the fill value into the signed int4 range [-8,7]; both lanes get it.
+                    // Clamp the fill value into the signed INT4 range [-8,7]; both lanes get it.
                     auto lane = static_cast<int8_t>(0);
                     if constexpr (std::is_unsigned_v<Val>) {
                         if (amount > static_cast<Val>(7)) {
@@ -796,10 +794,10 @@ namespace BeanTensor::Tensors::detail::gpu {
 
 namespace BeanTensor::Tensors::detail {
     /**
-     * Sets a tensor to a static value on the GPU.
-     * @note GPU Tensors only. Else, throw error.
-     * @param t Tensors to receive modification.
-     * @param amount Amount to set the tensors value.
+     * @brief Set a tensor to a static value on the GPU.
+     * @note GPU tensors only; throws otherwise.
+     * @param t Tensor to modify.
+     * @param amount Value to fill with.
      * @throws ErrorHandling::DirectFunctionCallOnWrongDataSource if the tensor is not on the GPU.
      */
     __host__ void set_amount_gpu(Tensor& t, const int64_t amount) {
@@ -816,10 +814,10 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * Sets a tensor to a static value on the GPU.
-     * @note GPU Tensors only. Else, throw error.
-     * @param t Tensors to receive modification.
-     * @param amount Amount to set the tensors value.
+     * @brief Set a tensor to a static value on the GPU.
+     * @note GPU tensors only; throws otherwise.
+     * @param t Tensor to modify.
+     * @param amount Value to fill with.
      * @throws ErrorHandling::DirectFunctionCallOnWrongDataSource if the tensor is not on the GPU.
      */
     __host__ void set_amount_gpu(Tensor& t, const uint64_t amount) {
@@ -836,10 +834,10 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * Sets a tensor to a static value on the GPU.
-     * @note GPU Tensors only. Else, throw error.
-     * @param t Tensors to receive modification.
-     * @param amount Amount to set the tensors value.
+     * @brief Set a tensor to a static value on the GPU.
+     * @note GPU tensors only; throws otherwise.
+     * @param t Tensor to modify.
+     * @param amount Value to fill with.
      * @throws ErrorHandling::DirectFunctionCallOnWrongDataSource if the tensor is not on the GPU.
      */
     __host__ void set_amount_gpu(Tensor& t, const float64_t amount) {
@@ -856,10 +854,10 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * Sets a tensor to a random value on the GPU.
-     * @param t Tensor to receive modification.
-     * @param min Lowest possible value for this tensor.
-     * @param max Highest possible value for this tensor.
+     * @brief Fill a tensor with uniformly distributed random values on the GPU.
+     * @param t Tensor to fill.
+     * @param min Lowest possible value.
+     * @param max Highest possible value.
      * @param seed Seed to use.
      */
     __host__ void set_random_gpu(Tensor& t, const float64_t min, const float64_t max, const std::int64_t seed) {
@@ -887,7 +885,7 @@ namespace BeanTensor::Tensors::detail {
             help_sync(temp);
             move_to_gpu(temp);
             help_sync(temp);
-            // NEVER EXECUTE .SYNC WITHIN A TENSORS OWN WORKER
+            // Never call sync() inside a tensor's own worker (documented deadlock).
             t.kill_gpu_data(); // free the previous allocation
             t.data = temp.data;
             temp.data = nullptr;

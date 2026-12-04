@@ -1,9 +1,9 @@
 /**
  * @file BiasAdd.h
  * @author GreenBean
- * @brief Entry point for bias_add (cpu vs gpu)
- * @version 0.1
- * @date 2026-10-20
+ * @brief Entry point for bias_add (CPU vs GPU).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

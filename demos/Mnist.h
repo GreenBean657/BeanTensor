@@ -1,16 +1,19 @@
 /**
  * @file Mnist.h
  * @author GreenBean
- * @brief Shared MNIST IDX loading for the demo programs: raw split parsing
- * (magic/count/header validation) and one-shot device upload of a split as
- * either flat rank-2 {N, 784} rows (the MLP demo) or NCHW rank-4 {N, 1, 28,
- * 28} images (the CNN demo), plus the host scalar readback and dtype-gate
- * helpers both demos use. Pixels are scaled to [0, 1]; labels are Int64
- * class indices. Lives under demos/ because only demos consume it — the
- * library itself has no dataset reader (CSV loading is the planned general
- * path).
- * @version 0.1
- * @date 2026-11-06
+ * @brief Shared MNIST IDX loading for the demo programs.
+ *
+ * Raw split parsing (magic/count/header validation) and one-shot device
+ * upload of a split as either flat rank-2 {N, 784} rows (the MLP demo) or
+ * NCHW rank-4 {N, 1, 28, 28} images (the CNN demo), plus the host scalar
+ * readback and dtype-gate helpers both demos use. Pixels are scaled to
+ * [0, 1]; labels are Int64 class indices.
+ * @internal
+ * Lives under demos/ because only demos consume it — the library itself has
+ * no dataset reader (CSV loading is the planned general path).
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -96,7 +99,6 @@ namespace demos::mnist {
     }
 
     /**
-     * Parse and validate one IDX image+label pair from @p dir.
      * @brief Read one MNIST split from disk.
      * @param dir Directory holding the uncompressed IDX files.
      * @param image_file Image filename within @p dir.

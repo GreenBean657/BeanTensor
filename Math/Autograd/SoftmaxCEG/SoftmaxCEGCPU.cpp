@@ -2,10 +2,13 @@
  * @file SoftmaxCEGCPU.cpp
  * @author GreenBean
  * @brief CPU backend for softmax cross-entropy backward, plus the softmax_ce
- * backward trampoline (softmax_ce_g_node). Scalar exp()/log() dominate, so
- * there are no SIMD kernels (same reason as forward softmax_ce).
- * @version 0.1.4
- * @date 2026-10-27
+ * node entry point (softmax_ce_g_node).
+ * @internal
+ * Scalar exp()/log() dominate, so there are no SIMD kernels (same reason as
+ * forward softmax_ce).
+ * @endinternal
+ * @version 0.1.5
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>
@@ -31,11 +34,11 @@ namespace BeanTensor::Tensors::detail {
         // --------------------------- softmax_ce_g kernels ---------------------------
 
         /**
-         * @brief Widen class j of a row to fp32 (fp32/fp16/bf16/packed x2 rows;
+         * @brief Widen class j of a row to FP32 (FP32/FP16/BF16/packed x2 rows;
          * packed dtypes unpack each element's lanes as consecutive classes).
          * @param row Logits row.
          * @param j Class index (lane-granular for packed dtypes).
-         * @return Class j widened to fp32.
+         * @return Class j widened to FP32.
          */
         template<typename T>
         [[nodiscard]] float32_t widen_class_f32(const T* row, const size_t j) {
@@ -51,11 +54,11 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Widen class j of a row to fp64 (fp64/integer/int4x2 rows;
-         * int4x2 unpacks each element's nibbles as consecutive classes).
+         * @brief Widen class j of a row to FP64 (FP64/integer/INT4x2 rows;
+         * INT4x2 unpacks each element's nibbles as consecutive classes).
          * @param row Logits row.
-         * @param j Class index (nibble-granular for int4x2).
-         * @return Class j widened to fp64.
+         * @param j Class index (nibble-granular for INT4x2).
+         * @return Class j widened to FP64.
          */
         template<typename T>
         [[nodiscard]] float64_t widen_class_f64(const T* row, const size_t j) {
@@ -71,7 +74,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * @brief Widen the scalar dloss gradient element to the accumulator
          * width. Packed grad dtypes read the low lane (the forward store_mean
-         * duplicates the mean into both lanes); int4x2 reads the low nibble.
+         * duplicates the mean into both lanes); INT4x2 reads the low nibble.
          * @param g Pointer to the single dloss gradient element, of dtype T.
          * @return The dloss value in the accumulator type Acc.
          */
@@ -124,12 +127,14 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Row softmax gradient: dx_j = (exp(x_j - m) / s - (j == target)) *
          * dloss_scaled, with m/s recomputed exactly like the forward pass (max
          * ignores NaN; a NaN logit poisons s and thus the whole row). The
          * target gradient is the negative sum of the non-target gradients in
          * the same accumulator, so the row keeps its zero-sum property when
          * the target probability rounds to exactly 1.
+         * @endinternal
          * @note Target gradient is the negative sum of the non-target gradients,
          *       restoring the zero-sum property (softmax collapse, arXiv:2610.31642).
          * @brief Scalar row softmax_ce backward (non-packed dtypes).
@@ -142,8 +147,10 @@ namespace BeanTensor::Tensors::detail {
         template<typename T, typename Acc>
         void softmax_ce_g_row(const T* row, T* out_row, const size_t cols, const size_t target, const Acc dloss_scaled) {
             /**
+             * @internal
              * Captures by reference: row (or the logits row) and the accumulator type Acc come from the enclosing function.
              * Selects at compile time between widen_class_f32 (Acc is float32_t) and widen_class_f64 (otherwise), reading class j of the row.
+             * @endinternal
              * @brief Widen logit j of the row to the accumulator type.
              * @param j Class index within the row, in [0, cols).
              * @return Logit j widened to Acc.
@@ -180,14 +187,16 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Packed/int4x2 row softmax gradient: same math, but each output
+         * @internal
+         * Packed/INT4x2 row softmax gradient: same math, but each output
          * element packs two consecutive class gradients; the target lane or
          * nibble is the negative accumulated sum of the non-target gradients.
-         * int4x2 results are narrowed through int8 (NaN -> 0, clamp, truncate)
+         * INT4x2 results are narrowed through INT8 (NaN -> 0, clamp, truncate)
          * then clamped to [-8, 7].
+         * @endinternal
          * @note Target gradient is the negative sum of the non-target gradients,
          *       restoring the zero-sum property (softmax collapse, arXiv:2610.31642).
-         * @brief Scalar row softmax_ce backward (packed x2 / int4x2 dtypes).
+         * @brief Scalar row softmax_ce backward (packed x2 / INT4x2 dtypes).
          * @param out_row Output gradient row (written), cols_eff / 2 packed elements.
          * @param probs Precomputed softmax probabilities, cols_eff entries.
          * @param cols_eff Effective class count (two per packed element).
@@ -212,7 +221,7 @@ namespace BeanTensor::Tensors::detail {
                 const auto ghi = (j + 1) == target ? -sum_non_target : probs[j + 1] * dloss_scaled;
                 if constexpr (std::is_same_v<T, int4x2_t>) {
                     // Clamp to the signed nibble range [-8, 7] (store_mean's
-                    // int4x2 contract), after the int8 NaN->0 / truncate.
+                    // INT4x2 contract), after the INT8 NaN->0 / truncate.
                     out_row[e] = pack_int4(std::clamp(static_cast<int32_t>(narrow_grad<int8_t, Acc>(glo)), -8, 7),
                                            std::clamp(static_cast<int32_t>(narrow_grad<int8_t, Acc>(ghi)), -8, 7));
                 } else {
@@ -226,8 +235,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Packed variant driver: compute widened probs per class, then pack.
-         * @brief Scalar row softmax_ce backward (packed x2 / int4x2 rows).
+         * @endinternal
+         * @brief Scalar row softmax_ce backward (packed x2 / INT4x2 rows).
          * @param row Logits row of packed elements.
          * @param out_row Output gradient row (written).
          * @param cols_eff Effective class count (two per packed element).
@@ -237,8 +248,10 @@ namespace BeanTensor::Tensors::detail {
         template<typename T, typename Acc>
         void softmax_ce_g_row_wide(const T* row, T* out_row, const size_t cols_eff, const size_t target, const Acc dloss_scaled) {
             /**
+             * @internal
              * Captures by reference: row and the accumulator type Acc come from the enclosing function.
              * Selects at compile time between widen_class_f32 (Acc is float32_t) and widen_class_f64 (otherwise), reading effective class j (two per packed element).
+             * @endinternal
              * @brief Widen effective class j of the packed row to the accumulator type.
              * @param j Effective class index, in [0, cols_eff).
              * @return Class j widened to Acc.
@@ -272,8 +285,8 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * @brief Read target class index r, bounds-checked against the effective
-         * class count. Int4x2 targets use the low nibble (matches the
-         * packed->unpacked first-lane conversion contract).
+         * class count. INT4x2 targets use the low nibble (matches the
+         * packed -> unpacked first-lane conversion contract).
          * @param targets Target buffer, one class index per row.
          * @param r Row whose target is read.
          * @param cols Effective class count; valid targets are in [0, cols).
@@ -298,6 +311,7 @@ namespace BeanTensor::Tensors::detail {
          * Chunk a row-indexed worker (begin, end) across the pool; futures land
          * on the touched tensors and are returned for the caller to drain.
          * Small inputs run inline and return no futures.
+         * @internal
          * CCD-aware: each worker writes its slice of the dlogits span (same
          * size as the logits), so the gate is the bytes written. When that
          * fits one CCD's LLC the chunks go to the calling thread's CCD group
@@ -305,6 +319,7 @@ namespace BeanTensor::Tensors::detail {
          * locally; otherwise they go to the whole pool as before. The chunk
          * count still assumes all t_count threads — group workers simply claim
          * multiple chunks from the queue.
+         * @endinternal
          * @brief Threaded row launcher without partials. Returns the futures for the caller to drain.
          * @param rows Total row count.
          * @param range_fn Callable (begin, end) over a row range; copied into each task.
@@ -348,13 +363,13 @@ namespace BeanTensor::Tensors::detail {
      * dlogits = (softmax(logits) - onehot(target)) * dloss / rows, row by row, with the
      * softmax recomputed as in the forward pass (a NaN logit poisons its whole row).
      * logits must be 2-D (rows x cols); packed dtypes carry two classes per element.
-     * Accumulation is fp32 for fp32/fp16/bf16/packed halfs and fp64 for fp64, integers
-     * and int4x2; integer outputs clamp and map NaN to 0. dloss_grad is a single element
-     * (packed dtypes read the low lane, int4x2 the low nibble). Blocks until the workers finish.
+     * Accumulation is FP32 for FP32/FP16/BF16/packed halfs and FP64 for FP64, integers
+     * and INT4x2; integer outputs clamp and map NaN to 0. dloss_grad is a single element
+     * (packed dtypes read the low lane, INT4x2 the low nibble). Blocks until the workers finish.
      * @brief CPU softmax cross-entropy backward.
      * @param dloss_grad Scalar upstream gradient of the loss.
      * @param logits Forward logits, rows x cols.
-     * @param targets Per-row target class indices (any integer dtype or int4x2).
+     * @param targets Per-row target class indices (any integer dtype or INT4x2).
      * @param dlogits Output gradient, same shape/dtype as logits (written).
      * @throws ErrorHandling::DirectFunctionCallOnWrongDataSource if any tensor is not on the CPU.
      * @throws ErrorHandling::IndexOutOfRange if a target is outside [0, effective classes).
@@ -374,11 +389,13 @@ namespace BeanTensor::Tensors::detail {
         const auto* const tgt_data = targets.data;
         const auto tgt_offset = targets.offset;
         /**
+         * @internal
          * Captures by reference: rows, cols_eff, cols_store, tgt_dtype, tgt_data, tgt_offset, dy-side tensors from the enclosing function. Generic lambda with explicit template arguments, invoked through operator()<T, Acc> from the logits dtype switch.
          * Widens the scalar upstream gradient, divides it by the row count, then drains a launch_rows over the rows; a (b, e) range is a block of logits rows.
+         * @endinternal
          * @brief Logits-dtype driver for softmax_ce_g_cpu.
          * @param T Storage element type of logits and dlogits.
-         * @param Acc Accumulator type (float32_t for fp32/halfs, float64_t for fp64/integers/int4x2).
+         * @param Acc Accumulator type (float32_t for FP32/halfs, float64_t for FP64/integers/INT4x2).
          * @param logits_ptr First logits element, offset applied.
          * @param dlogits_ptr First dlogits element, offset applied (written).
          * @param g_data Raw data pointer of the scalar dloss gradient tensor.
@@ -387,16 +404,20 @@ namespace BeanTensor::Tensors::detail {
             const auto dloss = widen_dloss<T, Acc>(g_data);
             const auto dloss_scaled = dloss / static_cast<Acc>(rows);
             /**
+             * @internal
              * Runs on a pool worker (or inline for small inputs) over the row range [b, e). Captures by reference; launch_rows copies it into each task and the caller drains before the captured locals die.
              * Dispatches on the targets dtype (run_targets) and writes the gradient for each row of the range.
+             * @endinternal
              * @brief Row-range worker for softmax_ce_g_cpu.
              * @param b First row index of the range (inclusive).
              * @param e One past the last row index of the range.
              */
             drain(launch_rows(rows, [&](const size_t b, const size_t e) {
                 /**
+                 * @internal
                  * Captures by reference: b, e, T, Acc, pointers and sizes of the enclosing worker. Generic lambda; I is deduced from t_ptr.
-                 * For each row r in [b, e) it reads the bounds-checked target (target_index, throws IndexOutOfRange) and calls softmax_ce_g_row_wide for packed/int4x2 logits or softmax_ce_g_row otherwise.
+                 * For each row r in [b, e) it reads the bounds-checked target (target_index, throws IndexOutOfRange) and calls softmax_ce_g_row_wide for packed/INT4x2 logits or softmax_ce_g_row otherwise.
+                 * @endinternal
                  * @brief Per-targets-dtype row loop for the softmax_ce backward.
                  * @param I Integer (or int4x2_t) element type of the targets.
                  * @param t_ptr First target element, offset applied.
@@ -446,16 +467,18 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
+     * @internal
      * inputs are (logits, targets). Only logits receives a gradient (targets are
      * class indices); skipped when logits does not require grad. The kernel keeps
      * its operand-dtype semantics — it runs on the logits in their OWN dtype (the
-     * integer-logit fp64 accumulation and the packed-lane class structure are
+     * integer-logit FP64 accumulation and the packed-lane class structure are
      * forward-op contracts, not grad-precision choices), with the scalar dloss
      * boundary-cast from grad_dtype into the logits dtype first (GradDType.h, the
      * single conversion rule); the computed dlogits delta is then boundary-cast
      * into grad_dtype so the delta leaving the node IS the assigned dtype.
      * Syncs the three tensors it reads.
-     * @brief Backward trampoline for softmax_ce.
+     * @endinternal
+     * @brief Node entry point for softmax_ce.
      * @param output_grad Gradient of this node's output tensor, in grad_dtype.
      * @param inputs Input tensors of the forward op.
      * @param n_inputs Number of entries in inputs.
@@ -491,10 +514,12 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
+     * @internal
      * wire_node's function-pointer type takes a mutable output_grad while
      * softmax_ce_g_node takes a const one (a function-pointer type mismatch
-     * the Clang build accepts as an extension but GCC rejects). The
-     * trampoline only reads output_grad, so forward through a matching bridge.
+     * the Clang build accepts as an extension but GCC rejects).
+     * softmax_ce_g_node only reads output_grad, so forward through a matching bridge.
+     * @endinternal
      * @brief Signature bridge between wire_node and softmax_ce_g_node.
      * @param node Owning node, forwarded to softmax_ce_g_node unchanged.
      * @param output_grad Gradient of the forward output, in grad_dtype.

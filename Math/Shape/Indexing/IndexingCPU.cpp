@@ -1,15 +1,17 @@
 /**
  * @file IndexingCPU.cpp
  * @author GreenBean
- * @brief CPU backend for the indexing ops (index_select, gather, cat). Hosts
- * the Tensor::index_select / Tensor::gather / Tensor::cat method definitions
- * (mirrors how Tensor::sum lives in SumCPU.cpp). All three forwards are pure
- * byte movement: dtype-agnostic slab/element copies, so no per-dtype kernels
- * exist. The autograd wiring lives here too: when an input requires grad the
- * output gets an IndexingG node whose per-op state rides in the node's owned
- * NodeMeta (index tensors ride in Node::_saved as borrowed graph constants).
- * @version 0.3
- * @date 2026-11-14
+ * @brief CPU backend for the indexing ops (index_select, gather, cat).
+ * @internal
+ * Hosts the Tensor::index_select / Tensor::gather / Tensor::cat method
+ * definitions. All three forwards are pure byte movement (dtype-agnostic
+ * slab/element copies), so no per-dtype kernels exist. When an input requires
+ * grad the output gets an IndexingG node whose per-op state rides in the
+ * node's owned NodeMeta; index tensors ride in Node::_saved as borrowed graph
+ * constants.
+ * @endinternal
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include <cstdint>
 #include <cstring>
@@ -23,13 +25,15 @@ namespace BeanTensor::Tensors::detail {
     using namespace indexing_shared;
 
     /**
-     * Indices are read per dtype (bounds-checked); the copies are byte slabs,
-     * one memcpy per (outer slab, picked index).
      * @brief CPU index_select along axis.
      * @param t Input tensor (contiguous).
      * @param idx Rank-1 integer index tensor (contiguous).
      * @param out Fresh output tensor, t's shape with shape[axis] = idx.numel.
      * @param axis Axis selected along.
+     * @internal
+     * Indices are read per dtype (bounds-checked); the copies are byte slabs,
+     * one memcpy per (outer slab, picked index).
+     * @endinternal
      */
     void index_select_cpu(const Tensor& t, const Tensor& idx, const Tensor& out, const size_t axis) {
         if (t.device != Device::CPU || idx.device != Device::CPU || out.device != Device::CPU) {
@@ -72,13 +76,15 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * out flat position decomposes via the output strides; idx shares out's
-     * shape and layout, so the same flat position reads the selecting index.
      * @brief CPU gather along axis.
      * @param t Input tensor (contiguous).
      * @param idx Integer index tensor, same rank as t (contiguous).
      * @param out Fresh output tensor with idx's shape and t's dtype.
      * @param axis Axis gathered along.
+     * @internal
+     * The out flat position decomposes via the output strides; idx shares out's
+     * shape and layout, so the same flat position reads the selecting index.
+     * @endinternal
      */
     void gather_cpu(const Tensor& t, const Tensor& idx, const Tensor& out, const size_t axis) {
         if (t.device != Device::CPU || idx.device != Device::CPU || out.device != Device::CPU) {
@@ -124,11 +130,13 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * Every input contributes one contiguous slab per outer position.
      * @brief CPU concatenation along axis.
      * @param tensors Input list (validated by Tensor::cat).
      * @param out Fresh output tensor, summed extent along axis.
      * @param axis Axis concatenated along.
+     * @internal
+     * Every input contributes one contiguous slab per outer position.
+     * @endinternal
      */
     void cat_cpu(const std::vector<Tensor>& tensors, const Tensor& out, const size_t axis) {
         for (const auto& t : tensors) {
@@ -156,14 +164,17 @@ namespace BeanTensor::Tensors::detail {
 namespace BeanTensor::Tensors {
 
     /**
-     * Validates axis, rank, dtype, device and contiguity eagerly, syncs both
-     * operands, then routes to the backend. When this tensor requires grad the
-     * output joins the graph: the node records the axis in its owned NodeMeta
-     * and borrows the index tensor in _saved (it must outlive backward()).
      * @brief Select slabs along an axis by index.
+     * Validates axis, rank, dtype, device and contiguity eagerly and syncs both
+     * operands. When this tensor requires grad the output joins the graph and
+     * borrows the index tensor, which must outlive backward().
      * @param axis Axis to select along.
      * @param indices Rank-1 integer index tensor on the same device.
      * @return New tensor, this tensor's shape with shape[axis] = indices.numel.
+     * @internal
+     * The node records the axis in its owned NodeMeta and borrows the index
+     * tensor in _saved.
+     * @endinternal
      */
     Tensor Tensor::index_select(const size_t axis, const Tensor& indices) const {
         if (axis >= this->ndim) {

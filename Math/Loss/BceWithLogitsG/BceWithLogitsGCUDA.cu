@@ -2,9 +2,8 @@
  * @file BceWithLogitsGCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for the bce_with_logits_g op (stable sigmoid backward).
- * Divergent twin of Math/Loss/BceWithLogitsG/BceWithLogitsGHIP.cpp.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <cstdint>

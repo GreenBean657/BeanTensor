@@ -1,38 +1,37 @@
 /**
  * @file Dashboard.h
  * @author GreenBean
- * @brief TTY-gated terminal training dashboard, renderer v2: a framed,
- * fixed-geometry layout (header strip, a Training box with batch count,
- * batches/second, a compact last/mean loss readout over the bounded
- * recent-loss ring with a sparkline — non-finite cells render as '?', and an
- * epoch line; a Pool box reusing PoolMonitor::render_pool_body with the
- * OWN/STEAL/HELP/WAIT colors, counters and stuck flag; a one-line footer)
- * redrawn in place by one plain std::thread at a calm 2 Hz. No alternate
- * screen, no cursor hide: after the first frame each frame moves the cursor
- * up by the frame's line count and rewrites the whole block, and every
- * content line is padded to the frame width so the rewrite is exact. stop()
- * does NOT erase: the last complete frame persists on screen and the epoch
- * history + final summary print below it. When constructed with
- * sink_is_tty=false the dashboard is fully inert: no thread is started,
- * report_* and render_once are no-ops, stop() emits nothing, and the sink is
- * never touched — non-TTY runs are byte-identical to running without a
- * dashboard. Geometry contract: each frame re-checks the terminal size
- * (TIOCGWINSZ via the terminal_size() seam); a terminal narrower than the
- * frame or shorter than frame+2 gets ONE "terminal too small" notice line and
- * the dashboard goes render-inert for the run — the render thread exits after
- * the notice, no partial frames — while reports keep recording and stop()
- * still prints the deferred history (the demos rely on it). Mid-run resizes
- * garble at most one tick and self-correct on the next full redraw; while the
- * dashboard is active nothing else may write to the sink (the demos defer
- * their prints). stop() is idempotent, joins the render thread, and is called
- * from the destructor as a backstop (callers should still stop() explicitly).
+ * @brief TTY-gated terminal training dashboard with a pool worker grid.
+ * A framed, fixed-geometry layout (header strip, a Training box with batch
+ * count, batches/second, a last/mean loss readout over the bounded recent-loss
+ * ring with a sparkline, and an epoch line; a Pool box reusing
+ * PoolMonitor::render_pool_body; a one-line footer) redrawn in place by its
+ * own thread. Non-finite loss cells render as '?'. No alternate screen, no
+ * cursor hide: each frame moves the cursor up by the frame's line count and
+ * rewrites the whole block, with every content line padded to the frame width
+ * so the rewrite is exact. stop() does not erase: the last complete frame
+ * persists on screen and the epoch history and final summary print below it.
+ * When constructed with sink_is_tty=false the dashboard is fully inert: no
+ * thread is started, report_* and render_once are no-ops, stop() emits
+ * nothing, and the sink is never touched. Geometry contract: each frame
+ * re-checks the terminal size via terminal_size(); a terminal narrower than
+ * the frame or shorter than frame+2 gets one "terminal too small" notice line
+ * and the dashboard goes render-inert for the run, while reports keep
+ * recording and stop() still prints the deferred history. Mid-run resizes
+ * garble at most one tick and self-correct on the next full redraw. While the
+ * dashboard is active nothing else may write to the sink. stop() is
+ * idempotent, joins the render thread, and is called from the destructor as a
+ * backstop; callers should still stop() explicitly. Feeding report_batch from
+ * a training loop costs whatever the caller paid to obtain the scalar
+ * (typically a sync via item()); dashboard mode is a watching mode, not a
+ * benchmarking mode.
+ * @internal
  * The render thread is never a pool worker and never calls Tensor::sync();
  * it only reads the pool via snapshot() and this object's mutex-guarded feed
- * state. Feeding report_batch from a training loop costs whatever the caller
- * paid to obtain the scalar (typically a sync via item()) — dashboard mode is
- * a watching mode, not a benchmarking mode.
- * @version 0.4
- * @date 2026-11-19
+ * state.
+ * @endinternal
+ * @version 0.4.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -53,8 +52,6 @@
 namespace BeanTensor::Helpers {
 
     /**
-     * Default render-thread frame rate. Calmer than v1's 10 Hz: the block is
-     * rewritten whole each tick, so a slower cadence flickers less.
      * @brief Default dashboard refresh rate in Hz.
      */
     inline constexpr float64_t dashboard_default_refresh_hz = 2.0;
@@ -70,8 +67,7 @@ namespace BeanTensor::Helpers {
      * thread; rendering happens on its own thread when active.
      * @brief TTY-gated framed training dashboard with a pool worker grid.
      * @throws Nothing from report/stop paths; the constructor may throw
-     * std::system_error if the render thread cannot be started (no terminal
-     * state exists at that point — nothing to restore).
+     * std::system_error if the render thread cannot be started.
      */
     class Dashboard {
         public:

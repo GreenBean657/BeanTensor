@@ -5,12 +5,12 @@
  * Hosts the Tensor::add/sub/mul/div/pow/exp/log method definitions
  * (mirrors how Tensor::bias_add lives in BiasAddCPU.cpp). The binary
  * contiguous path (same-shape, both operands dense) dispatches to the
- * runtime-gated AVX512/AVX2 range kernels in ElementwiseKernels.h;
+ * AVX512/AVX2 range kernels in ElementwiseKernels.h;
  * row-decomposable broadcast plans chunk by output row onto the same
  * contiguous kernels (binary rows) and the tensor-scalar splat kernels
  * (inner-dim-broadcast rows); tensor-scalar overloads dispatch to the splat
  * kernels with the narrow_scalar PERMISSIVE conversion applied once on the
- * host. Pow, integer div, non-row-decomposable plans and Int4x2 splat/broadcast
+ * host. Pow, integer div, non-row-decomposable plans and INT4x2 splat/broadcast
  * rows keep the scalar path.
  *
  * Autograd: the tensor-tensor and tensor-scalar wrappers attach the matching
@@ -18,13 +18,15 @@
  * (Math/Autograd/ElementwiseG), so elementwise chains join the computation
  * graph; the tensor-scalar ops persist the scalar in Node::_scalar.
  *
- * Scheduling: pool-chunked launches route through a local twin of
+ * @internal
+ * Pool-chunked launches route through a local twin of
  * linearalgebra_shared::launch_elementwise that submits chunks to the calling
  * thread's CCD group (submit_to_group) whenever the output buffer fits one
  * CCD's LLC — cross-CCD writes of cache-resident buffers cost ~8x. Outputs
  * larger than the LLC keep the unrestricted whole-pool submit.
- * @version 0.7
- * @date 2026-10-25
+ * @endinternal
+ * @version 0.7.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>
@@ -99,7 +101,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Single-rounding native op under the shared NaN contract (fp_binop); Div is
          * IEEE (x/0 -> inf/nan), Pow is std::pow.
-         * @brief Scalar binary apply (fp32/fp64).
+         * @brief Scalar binary apply (FP32/FP64).
          */
         template<typename T, ElementwiseOp Op>
         [[nodiscard]] T apply_native(const T a, const T b) {
@@ -111,9 +113,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Widen to fp32, apply, narrow RNE (unaccel pathway) — the same
+         * Widen -> FP32, apply, narrow RNE (unaccel pathway) — the same
          * conversion-pathway semantics as the bias_add/relu half kernels.
-         * @brief Scalar binary apply (fp16/bf16, fp32 compute).
+         * @brief Scalar binary apply (FP16/BF16, FP32 compute).
          */
         template<typename H, ElementwiseOp Op>
         [[nodiscard]] H apply_half(const H& a, const H& b) {
@@ -128,7 +130,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Per-lane widen/apply/narrow, repack on store.
-         * @brief Scalar binary apply (fp16x2/bf16x2, per-lane fp32 compute).
+         * @brief Scalar binary apply (FP16x2/BF16x2, per-lane FP32 compute).
          */
         template<typename P, ElementwiseOp Op>
         [[nodiscard]] P apply_packed(const P& a, const P& b) {
@@ -181,7 +183,7 @@ namespace BeanTensor::Tensors::detail {
          * Per-nibble apply, repack on store. Add/Sub/Mul wrap per nibble (the
          * pack keeps the low 4 bits); Div truncates per nibble with the same
          * div-by-zero -> 0 rule (min/-1 = 8 wraps to -8 through the pack).
-         * @brief Scalar binary apply (int4x2, per-nibble).
+         * @brief Scalar binary apply (INT4x2, per-nibble).
          */
         template<ElementwiseOp Op>
         [[nodiscard]] int4x2_t apply_int4x2(const int4x2_t a, const int4x2_t b) {
@@ -225,7 +227,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * std::exp/std::log in the storage width; IEEE edges (log of a negative
          * is NaN, log(0) is -inf) come from the library.
-         * @brief Scalar unary apply (fp32/fp64).
+         * @brief Scalar unary apply (FP32/FP64).
          */
         template<typename T, ElementwiseUnaryOp Op>
         [[nodiscard]] T apply_unary_native(const T v) {
@@ -242,8 +244,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Widen to fp32, apply, narrow RNE.
-         * @brief Scalar unary apply (fp16/bf16, fp32 compute).
+         * Widen -> FP32, apply, narrow RNE.
+         * @brief Scalar unary apply (FP16/BF16, FP32 compute).
          */
         template<typename H, ElementwiseUnaryOp Op>
         [[nodiscard]] H apply_unary_half(const H& v) {
@@ -261,7 +263,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Per-lane widen/apply/narrow, repack on store.
-         * @brief Scalar unary apply (fp16x2/bf16x2, per-lane fp32 compute).
+         * @brief Scalar unary apply (FP16x2/BF16x2, per-lane FP32 compute).
          */
         template<typename P, ElementwiseUnaryOp Op>
         [[nodiscard]] P apply_unary_packed(const P& v) {
@@ -348,7 +350,7 @@ namespace BeanTensor::Tensors::detail {
         using ContigRangeFn = void(*)(T*, const T*, const T*, size_t, size_t);
 
         /**
-         * Function pointer type for the flat 16-bit lane kernels — fp16/bf16 buffers
+         * Function pointer type for the flat 16-bit lane kernels — FP16/BF16 buffers
          * processed as independent 16-bit lanes (one per element, two per packed element).
          * @brief Flat 16-bit lane range function pointer type.
          */
@@ -363,7 +365,7 @@ namespace BeanTensor::Tensors::detail {
         using SplatRangeFn = void(*)(T*, const T*, T, size_t, size_t);
 
         /**
-         * Function pointer type for the flat 16-bit lane splat kernels (fp16/bf16
+         * Function pointer type for the flat 16-bit lane splat kernels (FP16/BF16
          * buffers as lane arrays; the scalar is one lane bit pattern — for packed
          * dtypes the caller narrows it into both lanes, so any lane broadcasts fine).
          * @brief Flat 16-bit lane splat function pointer type.
@@ -371,8 +373,8 @@ namespace BeanTensor::Tensors::detail {
         using HalfLaneSplatFn = void(*)(uint16_t*, const uint16_t*, uint16_t, size_t, size_t);
 
         /**
-         * Function pointer type for the per-nibble Int4x2 kernels over flat bytes.
-         * @brief int4x2 range function pointer type.
+         * Function pointer type for the per-nibble INT4x2 kernels over flat bytes.
+         * @brief INT4x2 range function pointer type.
          */
         using I4x2RangeFn = void(*)(uint8_t*, const uint8_t*, const uint8_t*, size_t, size_t);
 
@@ -483,8 +485,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Compile-time Op -> fp16 flat-lane kernel map (add/sub/mul/div all exist).
-         * @brief Resolve the fp16 flat-lane kernel for an ISA.
+         * Compile-time Op -> FP16 flat-lane kernel map (add/sub/mul/div all exist).
+         * @brief Resolve the FP16 flat-lane kernel for an ISA.
          * @return The kernel, or nullptr for an op with no half kernel.
          */
         template<ElementwiseOp Op, bool Avx512>
@@ -505,8 +507,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Compile-time Op -> bf16 flat-lane kernel map (add/sub/mul/div all exist).
-         * @brief Resolve the bf16 flat-lane kernel for an ISA.
+         * Compile-time Op -> BF16 flat-lane kernel map (add/sub/mul/div all exist).
+         * @brief Resolve the BF16 flat-lane kernel for an ISA.
          * @return The kernel, or nullptr for an op with no half kernel.
          */
         template<ElementwiseOp Op, bool Avx512>
@@ -605,8 +607,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Compile-time Op -> fp16 flat-lane SPLAT kernel map (add/sub/mul/div all exist).
-         * @brief Resolve the fp16 flat-lane splat kernel for an ISA.
+         * Compile-time Op -> FP16 flat-lane SPLAT kernel map (add/sub/mul/div all exist).
+         * @brief Resolve the FP16 flat-lane splat kernel for an ISA.
          * @return The kernel, or nullptr for an op with no half splat kernel.
          */
         template<ElementwiseOp Op, bool Avx512>
@@ -627,8 +629,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Compile-time Op -> bf16 flat-lane SPLAT kernel map (add/sub/mul/div all exist).
-         * @brief Resolve the bf16 flat-lane splat kernel for an ISA.
+         * Compile-time Op -> BF16 flat-lane SPLAT kernel map (add/sub/mul/div all exist).
+         * @brief Resolve the BF16 flat-lane splat kernel for an ISA.
          * @return The kernel, or nullptr for an op with no half splat kernel.
          */
         template<ElementwiseOp Op, bool Avx512>
@@ -649,10 +651,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Compile-time Op -> int4x2 kernel map (wrap add/sub/mul only — div has the
+         * Compile-time Op -> INT4x2 kernel map (wrap add/sub/mul only — div has the
          * scalar per-nibble div-by-zero rule and no x86 integer division).
-         * @brief Resolve the int4x2 kernel for an ISA.
-         * @return The kernel, or nullptr for an op with no int4x2 kernel.
+         * @brief Resolve the INT4x2 kernel for an ISA.
+         * @return The kernel, or nullptr for an op with no INT4x2 kernel.
          */
         template<ElementwiseOp Op, bool Avx512>
         [[nodiscard]] I4x2RangeFn i4x2_kernel() {
@@ -671,7 +673,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Compile-time (T, Op) -> AVX512 LEFT-splat kernel map: the scalar on the
          * LEFT (s op a[i]), matching the scalar apply's operand order for broadcast
-         * rows with operand A on inner stride 0. fp kinds cover add/sub/mul/div;
+         * rows with operand A on inner stride 0. FP kinds cover add/sub/mul/div;
          * integers cover only sub (wrap add/mul are bitwise commutative, so the
          * plain splats already match). Resolves nullptr otherwise.
          * @brief Resolve the AVX512 left-splat kernel for a native element type.
@@ -732,8 +734,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Compile-time Op -> fp16 flat-lane LEFT-splat kernel map (scalar on the left).
-         * @brief Resolve the fp16 left-splat kernel for an ISA.
+         * Compile-time Op -> FP16 flat-lane LEFT-splat kernel map (scalar on the left).
+         * @brief Resolve the FP16 left-splat kernel for an ISA.
          * @return The kernel, or nullptr for an op with no left-splat kernel.
          */
         template<ElementwiseOp Op, bool Avx512>
@@ -754,8 +756,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Compile-time Op -> bf16 flat-lane LEFT-splat kernel map (scalar on the left).
-         * @brief Resolve the bf16 left-splat kernel for an ISA.
+         * Compile-time Op -> BF16 flat-lane LEFT-splat kernel map (scalar on the left).
+         * @brief Resolve the BF16 left-splat kernel for an ISA.
          * @return The kernel, or nullptr for an op with no left-splat kernel.
          */
         template<ElementwiseOp Op, bool Avx512>
@@ -778,14 +780,13 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Both operands dense, same shape, contiguous: the flat index i addresses
          * all three buffers directly, so the AVX512/AVX2 contiguous kernels apply
-         * (gated on the probes answered by the kernel TUs — this TU's own
-         * IncludedCPUFeatures() copy is blind without the per-file -m flags).
+         * (gated on the probes answered by the kernel TUs).
          * Half/packed dtypes are processed as flat 16-bit lane arrays: one lane per
          * element for Float16/BFloat16, two independent lanes per packed element for
          * Float16x2/BFloat16x2 — the same per-lane widen/apply/narrow semantics as
          * the scalar apply, so bulk half processing is bit-identical.
          * Everything without a kernel (broadcast plans never reach here; integer
-         * div, Pow, Int4x2) and machines without the features fall through to the
+         * div, Pow, INT4x2) and machines without the features fall through to the
          * scalar apply loop, which is exactly binary_range's exact-plan behavior.
          * @brief Contiguous binary range op with runtime SIMD dispatch.
          * @param out Output buffer.
@@ -885,7 +886,7 @@ namespace BeanTensor::Tensors::detail {
          * callers (bcast_rows_range) pass a full packed element whose lanes may
          * DIFFER, and a one-lane splat cannot broadcast an alternating
          * (lo, hi, lo, hi, ...) pattern — the per-lane scalar apply is the exact
-         * semantics there. Int4x2 stays on the scalar apply for the same reason
+         * semantics there. INT4x2 stays on the scalar apply for the same reason
          * (its per-nibble splat kernels are not wired). Everything without a
          * kernel (integer div, Pow) and machines without the features falls
          * through to the scalar apply loop, which is exactly scalar_range's behavior.
@@ -956,7 +957,7 @@ namespace BeanTensor::Tensors::detail {
                     }
                 }
             } else {
-                // Int4x2, non-uniform-lane packed scalars (broadcast rows), and any
+                // INT4x2, non-uniform-lane packed scalars (broadcast rows), and any
                 // future dtype: scalar only — per-nibble splat kernels are not wired.
             }
             for (auto i = begin; i < end; ++i) {
@@ -968,7 +969,7 @@ namespace BeanTensor::Tensors::detail {
          * Scalar-on-the-LEFT twin of contig_splat_range: out[i] = scalar (op) a[i].
          * Used by broadcast rows whose A operand has inner stride 0, where the
          * scalar apply's operand order must be replayed exactly (sub/div differ;
-         * commutative fp ops select the same NaN payload). Same gating and lane
+         * commutative FP ops select the same NaN payload). Same gating and lane
          * treatment as contig_splat_range; the fallback is the scalar apply with
          * the scalar in the left slot.
          * @brief Contiguous left-splat range op with runtime SIMD dispatch.
@@ -1032,7 +1033,7 @@ namespace BeanTensor::Tensors::detail {
                     }
                 }
             } else {
-                // Int4x2 (and any future dtype): scalar only.
+                // INT4x2 (and any future dtype): scalar only.
             }
             for (auto i = begin; i < end; ++i) {
                 out[i] = apply_any<T, Op>(scalar, a[i]);
@@ -1088,7 +1089,7 @@ namespace BeanTensor::Tensors::detail {
                     // row value on the LEFT — the left-splat kernels replay the
                     // scalar apply's operand order (plain splat would compute
                     // b[i] (op) A, which differs for sub/div and selects a
-                    // different NaN payload for commutative fp ops).
+                    // different NaN payload for commutative FP ops).
                     contig_lhs_splat_range<T, Op>(row_out, b + b_base, a[a_base], 0, inner);
                 } else if (a_inner == 1 && b_inner == 0) {
                     contig_splat_range<T, Op>(row_out, a + a_base, b[b_base], 0, inner);
@@ -1487,7 +1488,7 @@ namespace BeanTensor::Tensors {
             [[unlikely]] default: throw ErrorHandling::UnReachableCode();
         }
         if (out.node != nullptr) {
-            // The tensor-scalar backward trampolines read the operand from the node.
+            // The tensor-scalar backward nodes read the scalar from the node.
             out.node->_scalar = scalar;
         }
         return out;

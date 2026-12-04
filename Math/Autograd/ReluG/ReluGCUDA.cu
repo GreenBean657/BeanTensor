@@ -2,12 +2,8 @@
  * @file ReluGCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for the relu_g op (relu backward dx = x > 0 ? dy : 0).
- * Divergent twin of Math/Autograd/ReluG/ReluGHIP.cpp — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing,
- * same NaN handling.
- * @version 0.1
- * @date 2026-10-20
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <cstdint>
@@ -27,11 +23,13 @@ namespace BeanTensor::Tensors::detail {
 
     namespace {
         /**
+         * @internal
          * dx[i] = x[i] > 0 ? dy[i] : 0 - a select, not a multiply: NaN in x
          * fails the comparison and zeroes the lane, a selected dy is stored
-         * bit-exact (no rounding). float16's compare widened; packed per lane;
-         * unsigned integers copy dy through; int4x2 per nibble. Launched as
+         * bit-exact (no rounding). FP16's compare widened; packed per lane;
+         * unsigned integers copy dy through; INT4x2 per nibble. Launched as
          * grid_for(numel) blocks of BT_GPU_THREADS threads, grid-stride over numel.
+         * @endinternal
          * @brief relu backward kernel (all dtypes).
          * @param x Forward input of the relu, numel elements.
          * @param dy Upstream gradient, numel elements.
@@ -89,7 +87,7 @@ namespace BeanTensor::Tensors::detail {
     /**
      * Queues the launch on the CPU thread pool (High priority) and returns; the shared
      * future is given to all three tensors, and errors surface at sync(). dtype and
-     * numel come from x. Matches the CPU relu_g (select, NaN in x zeroes the lane).
+     * numel come from x.
      * @brief GPU relu backward dx = x > 0 ? dy : 0 (all dtypes).
      * @param dy Upstream gradient tensor.
      * @param x Forward input tensor of the relu.
@@ -110,10 +108,12 @@ namespace BeanTensor::Tensors::detail {
         const auto dtype = x.dtype;
         const auto numel = x.numel;
         /**
+         * @internal
          * Captures raw pointers, offsets, dtype and numel by value, so the lambda stays valid after the enclosing call returns.
          * Dispatches on dtype to run_relu_g, which launches the relu backward kernel on the default stream, then calls cudaStreamSynchronize(nullptr) so the future completes only once dx is written.
          * An unsupported dtype throws ErrorHandling::NotImplemented.
          * Runs on a CPU thread pool thread (High priority) via the async pool; the host call has already returned. Any exception thrown here (including a failed CUDA_CHECK_ERROR) is captured in the shared future and rethrown at sync().
+         * @endinternal
          * @brief Async pool worker that launches the relu_g kernel for the tensor dtype and syncs the stream.
          */
         const auto worker = [=] {

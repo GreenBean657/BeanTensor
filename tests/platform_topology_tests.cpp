@@ -2,21 +2,22 @@
  * @file platform_topology_tests.cpp
  * @author GreenBean
  * @brief Platform topology / NT-store gating / CCD-routing tests - framework-free assertion suite.
+ *
  * Covers the CPU platform probes (LastLevelCacheBytes, NtStoreMinBytes, IncludedCcdTopology,
  * CcdGroupOfCurrentCpu, KeepWorkLocal), the affinity-restricted thread-pool submit
  * (submit_to_group pins the worker to the requested CCD group for the task's duration),
- * and the behavioral guards on the landed kernel changes: the fp32->fp16 overflow fixup
+ * and the behavioral guards on the kernel changes: the FP32 -> FP16 overflow fixup
  * must be bit-identical to the scalar PERMISSIVE converter on inputs dense at the overflow
  * boundary, at odd sizes (vector loop + scalar tail), straddling the NT-store byte gate,
  * and with the STRICT/PERMISSIVE flag contract intact; plus end-to-end routing checks that
  * CCD-restricted scheduling leaves conversion and elementwise results bit-identical.
- * Also proves the newly CCD-wired op launchers execute and stay value-correct on both
+ * Also proves the CCD-wired op launchers execute and stay value-correct on both
  * sides of their gates: matmul (batched, including a C span above the LLC), bias_add,
  * relu, softmax_ce, equal, sum, mean, argmax, Adam, SGD, one autograd backward chain
  * (matmul -> bias_add -> relu -> sum), the tensor fills, and an elementwise add with
  * a span above the LLC - each sized past its launcher's pool-chunk gate, with the
  * gated byte span on both sides of LastLevelCacheBytes().
- * Also covers the work-stealing thread-pool rework: exactly-once execution
+ * Also covers the work-stealing thread pool: exactly-once execution
  * under 4-way submission, FIFO order on a single worker, the helping wait
  * (HelpWait) as the deadlock-free in-worker join under pool saturation,
  * nesting-safe CCD group pins, the three set_zero paths (routed chunk,
@@ -26,8 +27,8 @@
  * snapshot API (idle pool, snapshot under saturation, a deterministic HelpWaiting
  * observation via a non-pool gate future, exact completed counters, and the text
  * formatter).
- * @version 0.9
- * @date 2026-11-06
+ * @version 0.9.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <atomic>

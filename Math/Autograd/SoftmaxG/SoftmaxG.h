@@ -1,10 +1,10 @@
 /**
  * @file SoftmaxG.h
  * @author GreenBean
- * @brief Backward trampoline for standalone softmax: dx = y * (dy - rowsum(dy*y)),
+ * @brief Node entry point for standalone softmax: dx = y * (dy - rowsum(dy*y)),
  * where y is recomputed from the saved forward input.
- * @version 0.1
- * @date 2026-10-28
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -25,9 +25,10 @@ namespace BeanTensor::Tensors {
         void softmax_g_gpu(const Tensor&, const Tensor&, const Tensor&);
 
         /**
-         * @brief Backward trampoline for standalone softmax; matches Node::_backward_fn's
-         * signature. The leading Node* is the owning node; the trailing DType is the
+         * The leading Node* is the owning node; the trailing DType is the
          * calling backward()'s assigned grad dtype.
+         * @brief Node entry point for standalone softmax; matches Node::_backward_fn's
+         * signature.
          */
         void softmax_g_node(Node*, Tensor*, Tensor**, size_t, DataTypes::DType);
         /**

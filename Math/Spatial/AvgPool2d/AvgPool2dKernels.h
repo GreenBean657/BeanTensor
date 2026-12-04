@@ -2,8 +2,8 @@
  * @file AvgPool2dKernels.h
  * @author GreenBean
  * @brief Kernel declarations and availability probes for AvgPool2d SIMD paths.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -25,20 +25,20 @@ namespace BeanTensor::Math::Spatial {
 
 namespace BeanTensor::Math::Spatial {
     /**
-     * @brief Scalar-style fp32 window-range forward kernel compiled in the AVX2 TU.
+     * @brief Scalar-style FP32 window-range forward kernel.
      */
     void avg_pool2d_f32_window_avx2(const float32_t*, float32_t*, size_t, size_t, size_t, size_t, size_t, size_t, size_t, size_t, size_t, size_t);
     /**
-     * @brief Scalar-style fp64 window-range forward kernel compiled in the AVX2 TU.
+     * @brief Scalar-style FP64 window-range forward kernel.
      */
     void avg_pool2d_f64_window_avx2(const float64_t*, float64_t*, size_t, size_t, size_t, size_t, size_t, size_t, size_t, size_t, size_t, size_t);
 
     /**
-     * @brief Scalar-style fp32 window-range forward kernel compiled in the AVX512 TU.
+     * @brief Scalar-style FP32 window-range forward kernel.
      */
     void avg_pool2d_f32_window_avx512(const float32_t*, float32_t*, size_t, size_t, size_t, size_t, size_t, size_t, size_t, size_t, size_t, size_t);
     /**
-     * @brief Scalar-style fp64 window-range forward kernel compiled in the AVX512 TU.
+     * @brief Scalar-style FP64 window-range forward kernel.
      */
     void avg_pool2d_f64_window_avx512(const float64_t*, float64_t*, size_t, size_t, size_t, size_t, size_t, size_t, size_t, size_t, size_t, size_t);
 }

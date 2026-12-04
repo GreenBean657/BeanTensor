@@ -1,10 +1,10 @@
 /**
  * @file TransposeLast2.h
  * @author GreenBean
- * @brief Entry point for the last-two-dims transpose (cpu vs gpu), used by
+ * @brief Entry point for the last-two-dims transpose (CPU vs GPU), used by
  * the GEMM backward.
- * @version 0.1
- * @date 2026-10-20
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

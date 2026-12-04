@@ -1,12 +1,14 @@
 /**
  * @file MseGCPU.cpp
  * @author GreenBean
- * @brief CPU backend for mse backward, plus the mse backward trampoline
- * (mse_g_node). The update is a pure elementwise scaling of the stored
- * difference, so there are no SIMD kernels (same reasoning as relu_g's
- * select and softmax_ce_g's scalar exp/log dominance).
- * @version 0.3
- * @date 2026-10-26
+ * @brief CPU backend for the mse_g op (mse backward), plus the mse backward
+ * node function (mse_g_node).
+ * @internal
+ * The update is a pure elementwise scaling of the stored difference, so there
+ * are no SIMD kernels.
+ * @endinternal
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include <cstdint>
 #include <future>
@@ -32,7 +34,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Packed grad dtypes read the low lane (the forward store_loss_mean
-         * duplicates the mean into both lanes); int4x2 reads the low nibble.
+         * duplicates the mean into both lanes); INT4x2 reads the low nibble.
          * @brief Widen the scalar dloss gradient element to the accumulator width.
          * @param g Pointer to the single dloss gradient element, of dtype T.
          * @return The dloss value in the accumulator type Acc.
@@ -57,8 +59,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Narrow one gradient value into the operand dtype: floats pass (halfs
          * narrow RNE through the unaccel pathway); integers clamp to the dtype
-         * range and truncate toward zero, mapping NaN to 0 (no integer NaN) —
-         * the same contract as softmax_ce_g's narrow_grad.
+         * range and truncate toward zero, with NaN -> 0 (no integer NaN).
          * @brief Store one mse_g gradient value narrowed to T.
          * @param v_raw Gradient value in the accumulator width.
          * @return The value narrowed to T.
@@ -86,7 +87,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Scalar range mse backward (fp32/fp64, storage-width compute).
+         * @brief Scalar range mse backward (FP32/FP64, storage-width compute).
          * @param p Predictions, read only.
          * @param t Targets, read only.
          * @param out Output gradient, same shape/dtype as p (written).
@@ -102,11 +103,11 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Scalar range mse backward (fp16/bf16, widened fp32 compute).
+         * @brief Scalar range mse backward (FP16/BF16, widened FP32 compute).
          * @param p Predictions, read only.
          * @param t Targets, read only.
          * @param out Output gradient, same shape/dtype as p (written).
-         * @param scale 2 * dloss / logical element count, in fp32.
+         * @param scale 2 * dloss / logical element count, in FP32.
          * @param begin First element processed.
          * @param end One past the last element processed.
          */
@@ -121,11 +122,11 @@ namespace BeanTensor::Tensors::detail {
          * Per-lane widen/scale/narrow, repacked on store. The scale already
          * carries the 1 / (2 * numel) lane count (n_logical), so each lane
          * gradient is scale * (lane_p - lane_t).
-         * @brief Scalar range mse backward (fp16x2/bf16x2, per-lane fp32 compute).
+         * @brief Scalar range mse backward (FP16x2/BF16x2, per-lane FP32 compute).
          * @param p Predictions, read only.
          * @param t Targets, read only.
          * @param out Output gradient, same shape/dtype as p (written).
-         * @param scale 2 * dloss / logical element count, in fp32.
+         * @param scale 2 * dloss / logical element count, in FP32.
          * @param begin First element processed.
          * @param end One past the last element processed.
          */
@@ -143,13 +144,13 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Per-lane fp64 compute, clamped to [-8, 7] (the int4 store contract),
-         * after the int8 NaN -> 0 / clamp / truncate narrowing.
-         * @brief Scalar range mse backward (int4x2, per-nibble fp64 compute).
+         * Per-lane FP64 compute, clamped to [-8, 7] (the INT4 store contract),
+         * after the INT8 NaN -> 0 / clamp / truncate narrowing.
+         * @brief Scalar range mse backward (INT4x2, per-nibble FP64 compute).
          * @param p Predictions, read only.
          * @param t Targets, read only.
          * @param out Output gradient, same shape/dtype as p (written).
-         * @param scale 2 * dloss / logical element count, in fp64.
+         * @param scale 2 * dloss / logical element count, in FP64.
          * @param begin First element processed.
          * @param end One past the last element processed.
          */
@@ -165,13 +166,13 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * dpred = 2 * (pred - target) / n_logical * dloss, elementwise, with the
-     * operand-dtype semantics: fp32/fp64 compute in their storage width,
-     * fp16/bf16 and the lanes of packed x2 widen to fp32 (RNE narrow on
-     * store), integer dtypes and int4x2 compute in fp64 and narrow with
+     * operand-dtype semantics: FP32/FP64 compute in their storage width,
+     * FP16/BF16 and the lanes of packed x2 widen to FP32 (RNE narrow on
+     * store), integer dtypes and INT4x2 compute in FP64 and narrow with
      * clamp + truncate (NaN -> 0). n_logical is numel, doubled for packed
-     * dtypes and int4x2 (their lanes/nibbles are the logical elements the
+     * dtypes and INT4x2 (their lanes/nibbles are the logical elements the
      * forward mean divided by). dloss_grad is a single element (packed dtypes
-     * read the low lane, int4x2 the low nibble). Blocks until the workers finish.
+     * read the low lane, INT4x2 the low nibble). Blocks until the workers finish.
      * @brief CPU mse backward.
      * @param dloss_grad Scalar upstream gradient of the loss.
      * @param pred Forward predictions.
@@ -195,7 +196,7 @@ namespace BeanTensor::Tensors::detail {
          * over the elements; a (b, e) range is a block of storage elements.
          * @brief Pred-dtype driver for mse_g_cpu.
          * @param T Storage element type of pred and dpred.
-         * @param Acc Accumulator type (float32_t for fp32/halfs/packed, float64_t for fp64/integers/int4x2).
+         * @param Acc Accumulator type (float32_t for FP32/halfs/packed, float64_t for FP64/integers/INT4x2).
          * @param p_ptr First pred element, offset applied.
          * @param t_ptr First targets element, offset applied.
          * @param o_ptr First dpred element, offset applied (written).
@@ -236,7 +237,7 @@ namespace BeanTensor::Tensors::detail {
             case DType::Int8: case DType::UInt8: case DType::Int16: case DType::UInt16:
             case DType::Int32: case DType::UInt32: case DType::Int64: case DType::UInt64: {
                 /**
-                 * Runs the fp64 int range over every chunk and drains the futures.
+                 * Runs the FP64 int range over every chunk and drains the futures.
                  * @brief Threaded integer mse backward for one concrete element type.
                  * @param p_ptr Predictions buffer typed as T, already offset.
                  * @param t_ptr Targets buffer typed as T, already offset.
@@ -272,7 +273,7 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * inputs are (pred, target). Only pred receives a gradient (targets
+     * Inputs are (pred, target). Only pred receives a gradient (targets
      * never require one); skipped when pred does not require grad. The kernel
      * keeps its operand-dtype semantics — it runs on pred in its OWN dtype
      * (the packed-lane / integer-accumulation structure is a forward-op
@@ -281,7 +282,7 @@ namespace BeanTensor::Tensors::detail {
      * the single conversion rule); the computed dpred delta is then
      * boundary-cast into grad_dtype so the delta leaving the node IS the
      * assigned dtype. Syncs the tensors it reads.
-     * @brief Backward trampoline for mse.
+     * @brief Node entry point for mse.
      * @param output_grad Gradient of this node's output tensor, in grad_dtype.
      * @param inputs Input tensors of the forward op.
      * @param n_inputs Number of entries in inputs.
@@ -319,8 +320,8 @@ namespace BeanTensor::Tensors::detail {
     /**
      * wire_node's function-pointer type takes a mutable output_grad while
      * mse_g_node takes a const one (a function-pointer type mismatch the
-     * Clang build accepts as an extension but GCC rejects). The trampoline
-     * only reads output_grad, so forward through a matching bridge.
+     * Clang build accepts as an extension but GCC rejects). The bridge only
+     * reads output_grad, so it forwards to mse_g_node unchanged.
      * @brief Signature bridge between wire_node and mse_g_node.
      * @param node Owning node, forwarded to mse_g_node unchanged.
      * @param output_grad Gradient of the forward output, in grad_dtype.

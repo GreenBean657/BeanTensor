@@ -2,12 +2,8 @@
  * @file SoftmaxCEHIP.cpp
  * @author GreenBean
  * @brief HIP/ROCm backend for softmax cross-entropy.
- * Divergent twin of Math/Activations/SoftmaxCE/SoftmaxCECUDA.cu — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing,
- * same NaN propagation.
- * @version 0.1.1
- * @date 2026-10-20
+ * @version 0.1.2
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -31,7 +27,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Literal constants, since device code cannot rely on numeric_limits.
          * @brief Lowest finite value of an accumulator type.
-         * @return -FLT_MAX for fp32, -DBL_MAX for fp64.
+         * @return -FLT_MAX for FP32, -DBL_MAX for FP64.
          */
         template<typename Acc>
         __device__ __forceinline__ Acc acc_lowest() {
@@ -43,7 +39,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Overload pair; fp32 maps to expf, fp64 to exp.
+         * Overload pair; FP32 maps to expf, FP64 to exp.
          * @brief exp() in the accumulator width.
          * @param v Exponent.
          * @return e^v in the accumulator width.
@@ -52,7 +48,7 @@ namespace BeanTensor::Tensors::detail {
         __device__ __forceinline__ float64_t acc_exp(const float64_t v) { return exp(v); }
 
         /**
-         * Overload pair; fp32 maps to logf, fp64 to log.
+         * Overload pair; FP32 maps to logf, FP64 to log.
          * @brief log() in the accumulator width.
          * @param v Argument.
          * @return Natural log of v in the accumulator width.
@@ -61,8 +57,8 @@ namespace BeanTensor::Tensors::detail {
         __device__ __forceinline__ float64_t acc_log(const float64_t v) { return log(v); }
 
         /**
-         * fp16/bf16 and packed x2 (lanes unpack as consecutive classes) widen to fp32.
-         * fp64 and the integer dtypes (int4x2 unpacks nibbles as consecutive classes) widen to fp64.
+         * FP16/BF16 and packed x2 (lanes unpack as consecutive classes) widen to FP32.
+         * FP64 and the integer dtypes (INT4x2 unpacks nibbles as consecutive classes) widen to FP64.
          * @brief Widen class j of a logits row to the accumulator.
          * @param row First element of the logits row.
          * @param j Effective class index within the row.
@@ -90,7 +86,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Int4x2 targets use the low nibble (matches the packed->unpacked first-lane conversion contract).
+         * INT4x2 targets use the low nibble (matches the packed -> unpacked first-lane conversion contract).
          * @brief Read target class index r.
          * @param targets Target class indices, one per row.
          * @param r Row index.
@@ -108,14 +104,14 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Numerically-stable row softmax cross-entropy, one block per row:
          * block-reduce the widened max, block-reduce sum(exp(x - m)), then
-         * thread 0 writes loss = m + log(sum) - x_target to row_losses in fp64.
+         * thread 0 writes loss = m + log(sum) - x_target to row_losses in FP64.
          * A NaN logit poisons the sum (max ignores NaN), so the row loss is NaN.
          * An out-of-range target sets *err and stores a 0 placeholder — the host
          * throws IndexOutOfRange after sync (device code cannot throw).
          * @brief softmax_ce per-row kernel (all dtypes).
          * @param logits Row-major logits, rows x cols_store.
          * @param targets Target class indices, one per row.
-         * @param row_losses Per-row fp64 loss output, rows elements.
+         * @param row_losses Per-row FP64 loss output, rows elements.
          * @param err Device flag set to 1 when any target is out of range.
          * @param rows Row count; launched with one block per row.
          * @param cols_store Stored element count per row.
@@ -180,13 +176,13 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Single block reduces the per-row fp64 losses to the mean and stores it
-         * narrowed into out[0]: floats RNE (bf16 with the CPU-matching flush),
+         * Single block reduces the per-row FP64 losses to the mean and stores it
+         * narrowed into out[0]: floats RNE (BF16 with the CPU-matching flush),
          * packed dtypes duplicate into both lanes, integers clamp to the dtype
          * range and truncate — a NaN mean stores 0 (there is no integer NaN).
          * lo/hi carry the integer dtype bounds and are ignored for float kinds.
          * @brief softmax_ce finalize kernel.
-         * @param row_losses Per-row fp64 losses, rows elements.
+         * @param row_losses Per-row FP64 losses, rows elements.
          * @param rows Row count to average over.
          * @param lo Integer dtype lower bound; ignored for float kinds.
          * @param hi Integer dtype upper bound; ignored for float kinds.

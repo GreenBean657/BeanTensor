@@ -1,14 +1,16 @@
 /**
  * @file Csv.cpp
  * @author GreenBean
- * @brief Implementation of the CSV dataset loader declared in Csv.h. The
- * parser is single-pass and locale-independent (std::from_chars for all
+ * @brief Implementation of the CSV dataset loader declared in Csv.h.
+ * @internal
+ * The parser is single-pass and locale-independent (std::from_chars for all
  * numeric parsing): it reads the file line by line, splits on the inferred
  * or chosen delimiter, classifies each column once from its first non-empty
  * cell, validates every row, and bulk-writes the tensors with a single
  * write_element per buffer.
- * @version 0.1
- * @date 2026-11-09
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include "Data/Csv.h"
 

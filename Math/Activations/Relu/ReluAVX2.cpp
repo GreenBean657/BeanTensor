@@ -1,11 +1,9 @@
 /**
  * @file ReluAVX2.cpp
  * @author GreenBean
- * @brief AVX2+FMA kernels for relu (fp32/fp64).
- * Compiled with -mavx2 -mfma -mf16c; execution is gated at runtime via
- * relu_avx2_available().
- * @version 0.1
- * @date 2026-10-20
+ * @brief AVX2+FMA kernels for relu (FP32/FP64).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <immintrin.h>
 
@@ -16,8 +14,8 @@ namespace BeanTensor::Math::Activations {
 
     /**
      * Cached through IncludedCPUFeatures(); callers gate every AVX2 kernel on this.
-     * @brief AVX2 && FMA verification, for relu kernels.
-     * @return T/F - AVX2 && FMA is supported by the CPU.
+     * @brief Runtime probe: are the AVX2+FMA relu kernels safe to execute?
+     * @return True when the CPU supports AVX2 and FMA.
      */
     bool relu_avx2_available() {
         const auto& f = IncludedCPUFeatures();
@@ -26,7 +24,7 @@ namespace BeanTensor::Math::Activations {
 
     /**
      * Computes out[i] = in[i] < 0 ? 0 : in[i], 8 lanes per step. The tail runs scalar. NaN propagates and -0.0 survives, matching the scalar kernel.
-     * @brief AVX2 range relu (fp32).
+     * @brief AVX2 range relu (FP32).
      * @param out Output buffer.
      * @param in Input buffer.
      * @param begin First element computed.
@@ -47,7 +45,7 @@ namespace BeanTensor::Math::Activations {
 
     /**
      * Computes out[i] = in[i] < 0 ? 0 : in[i], 4 lanes per step. The tail runs scalar. NaN propagates and -0.0 survives, matching the scalar kernel.
-     * @brief AVX2 range relu (fp64).
+     * @brief AVX2 range relu (FP64).
      * @param out Output buffer.
      * @param in Input buffer.
      * @param begin First element computed.

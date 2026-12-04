@@ -1,12 +1,15 @@
 /**
  * @file Adam.h
  * @author GreenBean
- * @brief Entry point for adam_update (cpu vs gpu): one Adam moment step,
+ * @brief Entry point for adam_update (CPU vs GPU): one Adam moment step,
  * m = b1*m + (1-b1)*g, v = b2*v + (1-b2)*g^2, w -= lr * (m/bc1) /
- * (sqrt(v/bc2) + eps), over the weight/gradient/moment buffers. Moment state
- * (m, v, t) is owned by the optimizer-side map in AdamCPU.cpp, not by Tensor.
- * @version 0.1
- * @date 2026-10-23
+ * (sqrt(v/bc2) + eps), over the weight/gradient/moment buffers.
+ * @internal
+ * Moment state (m, v, t) is owned by the optimizer-side map in AdamCPU.cpp,
+ * not by Tensor.
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

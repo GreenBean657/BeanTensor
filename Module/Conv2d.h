@@ -4,8 +4,8 @@
  * @brief 2-D convolution module: weight {C,R,S,K} plus optional bias {K},
  * He fan-in (default) or Xavier fan-in+fan_out initialization, and forward =
  * Tensor::conv2d.
- * @version 0.3
- * @date 2026-11-05
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -33,7 +33,6 @@ namespace BeanTensor::Modules {
     class Conv2d final : public Module {
     public:
         /**
-         * Construct and register the parameters, then initialize them.
          * @brief Construct a Conv2d layer.
          * @param in_ch Number of input channels.
          * @param out_ch Number of output channels.
@@ -59,7 +58,7 @@ namespace BeanTensor::Modules {
 
         /**
          * NCHW conv2d forward.
-         * @brief forward: conv2d (+ bias).
+         * @brief Forward: conv2d (+ bias).
          * @param x Input tensor, rank 4 {N,C,H,W}.
          * @return Convolved output {N,K,Hout,Wout}.
          */

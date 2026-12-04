@@ -2,12 +2,9 @@
  * @file BatchNorm.h
  * @author GreenBean
  * @brief Batch normalization module: per-channel normalization with gamma and
- * beta as its only registered parameters and address-stable running-statistic
- * buffers, forwarding through Tensor::batch_norm — train mode normalizes with
- * batch statistics and blends them into the buffers, eval mode normalizes
- * with the running statistics and leaves the buffers untouched.
- * @version 0.3
- * @date 2026-11-05
+ * beta parameters and running-statistic buffers.
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -33,24 +30,24 @@ namespace BeanTensor::Modules {
      * registered parameters — the running statistics are buffers, NOT
      * parameters: they are excluded from named_parameters(),
      * parameter_count() and every optimizer view, and they never receive
-     * gradients.
-     *
-     * Lifetime: the running statistics live in address-stable heap slots
-     * (a deque of unique_ptr) because eval-mode graph nodes hold raw
-     * Node::_saved pointers into them; module moves keep those addresses
-     * valid. Like every module's parameters, the module itself — running
-     * stat slots included — must outlive backward() of any forward it
-     * produced; destroying the module before backward() is out of contract
-     * (see the Module base class doc).
+     * gradients. The module itself must outlive backward() of any forward it
+     * produced (see the Module base class doc).
+     * @internal
+     * The running statistics live in address-stable heap slots (a deque of
+     * unique_ptr) because eval-mode graph nodes hold raw Node::_saved
+     * pointers into them; module moves keep those addresses valid.
+     * @endinternal
      * @brief Batch normalization module (train/eval modes, running statistics).
      */
     class BatchNorm final : public Module {
     public:
         /**
+         * @internal
          * Validates the hyperparameters, registers gamma (ones) and beta
          * (zeros) as the module's only parameters, and allocates the two
          * running-statistic slots (mean zeros, var ones, requires_grad false)
          * on the construction device in the construction dtype.
+         * @endinternal
          * @brief Construct a BatchNorm module.
          * @param num_features Channel count C (x's dim 1); must be > 0.
          * @param dtype Parameter and buffer dtype (Float32 by default).
@@ -68,10 +65,12 @@ namespace BeanTensor::Modules {
         /**
          * Delegates to Tensor::batch_norm with the module's gamma/beta and
          * running-stat slots, in train or eval mode per the training flag.
+         * @internal
          * The running-stat slots are passed by reference: eval-mode outputs
          * hold raw pointers into them (Node::_saved) that must stay valid
          * until backward() returns.
-         * @brief forward: batch normalization in train or eval mode.
+         * @endinternal
+         * @brief Forward: batch normalization in train or eval mode.
          * @param x Input tensor, rank 2 {N, C} or rank 4 {N, C, H, W}.
          * @return Normalized tensor, same shape/dtype/device as x.
          */
@@ -114,9 +113,11 @@ namespace BeanTensor::Modules {
 
         /**
          * Read-only view of the running statistics (mean, var). These are
-         * buffers, not parameters: they appear in no optimizer-facing view
-         * and their addresses are stable for the module's lifetime (eval
-         * backward nodes hold raw pointers into them).
+         * buffers, not parameters: they appear in no optimizer-facing view.
+         * @internal
+         * The addresses are stable for the module's lifetime (eval backward
+         * nodes hold raw pointers into them).
+         * @endinternal
          * @brief The running-mean / running-variance buffers.
          * @return (running_mean, running_var) as const refs.
          */

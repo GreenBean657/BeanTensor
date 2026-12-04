@@ -2,8 +2,8 @@
  * @file Dropout.h
  * @author GreenBean
  * @brief Public entry point for dropout mask construction.
- * @version 0.2
- * @date 2026-10-29
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -33,7 +33,10 @@ namespace BeanTensor::Math::Dropout {
     [[nodiscard]] Tensors::Tensor train_mask(const Tensors::Tensor& x, float64_t p, int64_t seed);
 
     /**
-     * @brief CPU backend for train_mask. Internal: call train_mask, which routes on device.
+     * @brief CPU backend for train_mask.
+     * @internal
+     * Call train_mask, which routes on device.
+     * @endinternal
      * @param x CPU-resident input tensor.
      * @param p Drop probability; must satisfy `0 <= p < 1`.
      * @param seed Explicit seed for the random stream.
@@ -43,9 +46,10 @@ namespace BeanTensor::Math::Dropout {
     [[nodiscard]] Tensors::Tensor train_mask_cpu(const Tensors::Tensor& x, float64_t p, int64_t seed);
 
     /**
-     * @brief GPU backend for train_mask. Internal: call train_mask, which routes on device.
-     * Defined by the CUDA/HIP translation units only; the dispatcher guards the call
-     * site and throws ErrorHandling::GPUTaskOnCPUBuild in CPU-only builds.
+     * @brief GPU backend for train_mask.
+     * @internal
+     * Call train_mask, which routes on device.
+     * @endinternal
      * @param x GPU-resident input tensor.
      * @param p Drop probability; must satisfy `0 <= p < 1`.
      * @param seed Explicit seed for the random stream.

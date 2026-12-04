@@ -3,11 +3,8 @@
  * @author GreenBean
  * @brief HIP/ROCm-side shared helpers for the comparison translation units
  * (equal): grid constants and grid sizing.
- * Divergent twin of Math/Compare/CompareCudaShared.h — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same IEEE equality semantics (NaN never equal).
- * @version 0.1
- * @date 2026-10-22
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

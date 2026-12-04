@@ -2,15 +2,16 @@
  * @file IndexingGHIP.cpp
  * @author GreenBean
  * @brief HIP backend for the indexing/view backward ops (index_select, gather,
- * cat, slice). Divergent twin of Math/Autograd/IndexingG/IndexingGCUDA.cu —
- * the two backends are written separately per project rule, but must stay
- * behaviorally identical. index_select/gather run one deterministic scatter
- * kernel: each dx element is owned by a single thread that scans the index
- * axis in ascending pick order (no atomics), so duplicate-index accumulation
- * is bit-identical to the CPU backend. cat/slice are pure byte movement: D2D
- * slab copies from pool workers, mirroring the forward indexing ops.
- * @version 0.1
- * @date 2026-11-14
+ * cat, slice).
+ * @internal
+ * index_select/gather run one deterministic scatter kernel: each dx element is
+ * owned by a single thread that scans the index axis in ascending pick order
+ * (no atomics), so duplicate-index accumulation is bit-identical to the CPU
+ * backend. cat/slice are pure byte movement: D2D slab copies from pool
+ * workers, mirroring the forward indexing ops.
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <array>
@@ -50,10 +51,12 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * w += d under the grad_acc dtype contract: fp32/fp64 storage-width
-         * add, halfs widen to fp32 and narrow RNE, packed per lane, integers
-         * wrap through the unsigned twin, int4x2 per nibble. Matches the CPU
+         * @internal
+         * w += d under the grad_acc dtype contract: FP32/FP64 storage-width
+         * add, halfs widen to FP32 and narrow RNE, packed per lane, integers
+         * wrap through the unsigned twin, INT4x2 per nibble. Matches the CPU
          * indexing_g_shared::acc_element.
+         * @endinternal
          * @brief Per-element gradient accumulation (all dtypes).
          * @param w Accumulator element, updated in place.
          * @param d Delta element added into w.
@@ -83,9 +86,11 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * One thread per dx flat element: scan the picks ascending and add
          * every dy slab whose index selects this element. No atomics — the
          * per-element ascending scan is the determinism contract.
+         * @endinternal
          * @brief index_select backward kernel (grid-stride over dx elements).
          * @param dy Upstream gradient, out shape (picks along the axis).
          * @param idx Index elements, view offset already applied.
@@ -114,8 +119,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Fixed-size by-value geometry for the gather backward kernel (rank
          * is capped at BT_TENSOR_MAX_DIMS).
+         * @endinternal
          * @brief By-value shape/stride bundle for gather_g_kernel.
          */
         struct GatherGSizes {
@@ -128,9 +135,11 @@ namespace BeanTensor::Tensors::detail {
         };
 
         /**
+         * @internal
          * One thread per dx flat element: decompose to coordinates, scan the
          * index axis ascending at the matching off-axis coordinates, add every
          * dy element whose index equals this element's axis coordinate.
+         * @endinternal
          * @brief gather backward kernel (grid-stride over dx elements).
          * @param dy Upstream gradient, index tensor's shape.
          * @param idx Index elements, view offset already applied.
@@ -188,9 +197,11 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Plain-data parameter bundle for the scatter backward kernels: the
          * wrappers are Tensor friends and extract the raw pointers/geometry,
          * this helper (and its pool worker) never touches Tensor internals.
+         * @endinternal
          * @brief By-value scatter-launch parameters.
          */
         struct ScatterGParams {
@@ -211,27 +222,32 @@ namespace BeanTensor::Tensors::detail {
         };
 
         /**
+         * @internal
          * dx is pre-zeroed by the caller; the dtype switch dispatches the
          * kernel and the stream sync makes the future complete only once the
          * writes have landed.
+         * @endinternal
          * @brief Launch one scatter backward kernel; return the completion future.
          * @param p Scatter-launch parameters (plain data).
          * @return Shared future completing after the stream sync.
          */
         __host__ std::shared_future<void> launch_scatter_g(const ScatterGParams& p) {
             /**
+             * @internal
              * Captures the plain-data parameters by value, so the lambda stays
              * valid after the enclosing call returns. The stream sync makes the
              * shared future complete only once the kernel writes are visible.
+             * @endinternal
              * @brief Async pool worker that launches the scatter backward kernel and syncs the stream.
              */
             const auto worker = [p] {
                 const auto* idx_base = static_cast<const uint8_t*>(p.idx) + p.idx_offset * p.idx_width;
                 using DType = DataTypes::DType;
                 /**
+                 * @internal
                  * Dispatches the typed kernel for one concrete data dtype.
+                 * @endinternal
                  * @brief Per-dtype kernel dispatch inside the worker.
-                 * @note Lambda subcall. Self-execution prohibited.
                  */
                 auto run = [&]<typename T>() {
                     const auto* dyp = static_cast<const T*>(p.dy) + p.dy_offset;
@@ -372,10 +388,11 @@ namespace BeanTensor::Tensors::detail {
         const auto extent = dx.shape[axis];
         const auto out_extent = dy.shape[axis];
         /**
+         * @internal
          * Raw pointers and scalars are captured by value: the future lands on
          * both tensors, so teardown always drains this worker first.
+         * @endinternal
          * @brief Pool worker for the GPU cat backward (D2D slab copies).
-         * @note Lambda subcall. Self-execution prohibited.
          */
         const auto worker = [=] {
             const auto* src = dy_data + dy_offset * elem;
@@ -437,11 +454,12 @@ namespace BeanTensor::Tensors::detail {
         const auto rows = dy.numel == 0 ? size_t{0} : dy.numel / view_shape[ndim - 1];
         const auto inner = view_shape[ndim - 1];
         /**
+         * @internal
          * Raw pointers, geometry and the recorded ranges are captured by
          * value: the future lands on both tensors, so teardown always drains
          * this worker first.
+         * @endinternal
          * @brief Pool worker for the GPU slice backward (D2D box copies).
-         * @note Lambda subcall. Self-execution prohibited.
          */
         const auto worker = [=] {
             const auto* src = dy_data + dy_offset * elem;

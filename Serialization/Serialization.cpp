@@ -1,13 +1,16 @@
 /**
  * @file Serialization.cpp
  * @author GreenBean
- * @brief Implementation of the .bt writer/reader declared in Serialization.h:
- * little-endian field I/O, the recursive spec record, the CRC32 checksum, the
- * dtype tag table, the registry-ordered tensor stream, the layer factory
- * table used at load time, and the version-3 trailing extra-record section
- * (the optional metadata blob) with its skip-unknown-kind reader.
- * @version 0.3
- * @date 2026-11-10
+ * @brief Implementation of the .bt writer/reader declared in Serialization.h.
+ * @internal
+ * Covers little-endian field I/O, the recursive spec record, the CRC32
+ * checksum, the dtype tag table, the registry-ordered tensor stream, the
+ * layer factory table used at load time, and the version-3 trailing
+ * extra-record section (the optional metadata blob) with its
+ * skip-unknown-kind reader.
+ * @endinternal
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include "Serialization/Serialization.h"
 
@@ -682,8 +685,8 @@ namespace BeanTensor::Serialization {
      * verified — name, dtype, shape — against the rebuilt tree before its
      * bytes are written in. Gradient and Adam sections, when the file
      * carries them, are restored onto the rebuilt parameters after the
-     * device move, so a reloaded checkpoint continues training
-     * bit-reproducibly.
+     * device move, so a reloaded checkpoint continues training with
+     * bit-identical optimizer state.
      * @brief Import a module tree from a .bt file.
      * @param path Source file path.
      * @param device Device to hold the rebuilt tensors on.

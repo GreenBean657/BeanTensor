@@ -3,10 +3,13 @@
  * @author GreenBean
  * @brief Host-side helpers shared across the elementwise backends: float-kind probe,
  * scalar narrowing into a tensor dtype (the PERMISSIVE convert contract), and
- * broadcast offset decomposition. Reuses the half/packed/int4 lane helpers and
- * the threaded launcher from LinearAlgebraShared.h.
- * @version 0.2
- * @date 2026-10-28
+ * broadcast offset decomposition.
+ * @internal
+ * Reuses the half/packed/INT4 lane helpers and the threaded launcher from
+ * LinearAlgebraShared.h.
+ * @endinternal
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -45,10 +48,10 @@ namespace BeanTensor::Tensors::detail::elementwise_shared {
 
     /**
      * Mirrors the PERMISSIVE scalar_convert contract documented in
-     * Math/Autograd/GradDType.h: float narrows RNE (halfs narrow through an fp32
-     * intermediate — double rounding), float -> int truncates toward zero and
+     * Math/Autograd/GradDType.h: float narrows RNE (half lanes narrow through an
+     * FP32 intermediate — double rounding), float -> int truncates toward zero and
      * clamps to the target's [lowest, max], NaN -> 0 for integer kinds; packed
-     * dtypes duplicate the narrowed value into both lanes; int4x2 clamps to
+     * dtypes duplicate the narrowed value into both lanes; INT4x2 clamps to
      * [-8, 7] per nibble (both nibbles).
      * @brief Narrow a float64_t scalar into an element of dtype T.
      * @tparam T Target element type.
@@ -82,7 +85,7 @@ namespace BeanTensor::Tensors::detail::elementwise_shared {
             }
             const auto t = std::trunc(v);
             constexpr auto lo = static_cast<float64_t>(std::numeric_limits<T>::lowest());
-            // hi for uint64/int64 rounds UP in fp64 (2^64 / 2^63), so t >= hi
+            // hi for UINT64/INT64 rounds UP in FP64 (2^64 / 2^63), so t >= hi
             // catches every out-of-range value before the UB cast.
             if (
                 constexpr auto hi = static_cast<float64_t>(std::numeric_limits<T>::max());
@@ -101,8 +104,10 @@ namespace BeanTensor::Tensors::detail::elementwise_shared {
      * Decomposes the flat output index into output coordinates and accumulates
      * each operand's element offset from its broadcast-adjusted strides. The
      * exact fast path (identical shapes) maps both offsets to the flat index.
-     * The GPU backends carry a device-side twin of this loop (device code
-     * cannot call this host inline); the two must stay behaviorally identical.
+     * @internal
+     * The GPU backends carry a device-side copy of this loop because device
+     * code cannot call this host inline.
+     * @endinternal
      * @brief Element offsets of both operands for output flat index i.
      * @param plan Broadcast execution plan.
      * @param i Flat output index.

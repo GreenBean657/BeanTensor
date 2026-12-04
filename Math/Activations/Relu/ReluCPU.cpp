@@ -4,8 +4,8 @@
  * @brief CPU backend for relu.
  * Hosts the Tensor::relu method definition (mirrors how Tensor::matmul
  * lives in MatmulCPU.cpp).
- * @version 0.3
- * @date 2026-10-25
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include <type_traits>
 #include <vector>
@@ -26,7 +26,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Computes out[i] = in[i] < 0 ? 0 : in[i]. NaN propagates (the comparison is false for NaN) and
          * -0.0 survives. Bit-identical to the AVX max(zero, x) kernels.
-         * @brief Scalar range relu (fp32/fp64).
+         * @brief Scalar range relu (FP32/FP64).
          * @param out Output buffer.
          * @param in Input buffer.
          * @param begin First element computed.
@@ -40,8 +40,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Widen to fp32, relu, narrow RNE. NaN propagates.
-         * @brief Scalar range relu (fp16/bf16, fp32 compute).
+         * Widen to FP32, relu, narrow RNE. NaN propagates.
+         * @brief Scalar range relu (FP16/BF16, FP32 compute).
          * @param out Output buffer.
          * @param in Input buffer.
          * @param begin First element computed.
@@ -57,7 +57,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Per-lane widen/relu/narrow, repack on store.
-         * @brief Scalar range relu (fp16x2/bf16x2, per-lane fp32 compute).
+         * @brief Scalar range relu (FP16x2/BF16x2, per-lane FP32 compute).
          * @param out Output buffer.
          * @param in Input buffer.
          * @param begin First element computed.
@@ -98,7 +98,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Per-nibble clamp to 0, repack on store.
-         * @brief Scalar range relu (int4x2, per-nibble).
+         * @brief Scalar range relu (INT4x2, per-nibble).
          * @param out Output buffer.
          * @param in Input buffer.
          * @param begin First element computed.
@@ -121,8 +121,8 @@ namespace BeanTensor::Tensors::detail {
         /**
          * wire_node's function-pointer type takes a mutable output_grad while
          * relu_g_node takes a const one (a function-pointer type mismatch the
-         * Clang build accepts as an extension but GCC rejects). The trampoline
-         * only reads output_grad, so forward through a matching bridge.
+         * Clang build accepts as an extension but GCC rejects). The bridge only
+         * reads output_grad, so it forwards through a matching signature.
          * @brief Signature bridge between wire_node and relu_g_node.
          * @param node Owning node, forwarded to relu_g_node unchanged.
          * @param output_grad Gradient of the forward output, in grad_dtype.
@@ -157,7 +157,7 @@ namespace BeanTensor::Tensors::detail {
                     : Math::Activations::relu_avx2_available() ? Math::Activations::relu_f32_range_avx2 : relu_range_scalar<float32_t>;
                 /**
                  * Forwards the captured relu pointers to the range kernel.
-                 * @brief Elementwise relu range worker (fp32/fp64 SIMD or scalar).
+                 * @brief Elementwise relu range worker (FP32/FP64 SIMD or scalar).
                  * @param b First element computed.
                  * @param e One past the last element computed.
                  * @note Lambda subcall. Self-execution prohibited.
@@ -173,7 +173,7 @@ namespace BeanTensor::Tensors::detail {
                     : Math::Activations::relu_avx2_available() ? Math::Activations::relu_f64_range_avx2 : relu_range_scalar<float64_t>;
                 /**
                  * Forwards the captured relu pointers to the range kernel.
-                 * @brief Elementwise relu range worker (fp32/fp64 SIMD or scalar).
+                 * @brief Elementwise relu range worker (FP32/FP64 SIMD or scalar).
                  * @param b First element computed.
                  * @param e One past the last element computed.
                  * @note Lambda subcall. Self-execution prohibited.
@@ -316,7 +316,7 @@ namespace BeanTensor::Tensors::detail {
             case DType::Int4x2: {
                 /**
                  * Forwards the captured relu pointers to the range kernel.
-                 * @brief Elementwise relu range worker for int4x2.
+                 * @brief Elementwise relu range worker for INT4x2.
                  * @param b First element computed.
                  * @param e One past the last element computed.
                  * @note Lambda subcall. Self-execution prohibited.

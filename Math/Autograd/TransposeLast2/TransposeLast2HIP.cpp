@@ -3,11 +3,8 @@
  * @author GreenBean
  * @brief HIP backend for the transpose_last2 op (GEMM_G operand
  * materialization; dtype-agnostic last-two-dims transpose).
- * Divergent twin of Math/Autograd/TransposeLast2/TransposeLast2CUDA.cu — the
- * two backends are written separately per project rule (no HIP-only
- * unification), but must stay behaviorally identical.
- * @version 0.1
- * @date 2026-10-20
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -25,10 +22,12 @@ namespace BeanTensor::Tensors::detail {
 
     namespace {
         /**
+         * @internal
          * Dtype-agnostic last-two-dims transpose: element bits are moved as an
          * unsigned word of the dtype's width (E), so no value is interpreted.
          * Launched as grid_for(numel) blocks of BT_GPU_THREADS threads, grid-stride
          * over the flat input index.
+         * @endinternal
          * @brief Batched transpose kernel (out[b, j, i] = in[b, i, j]).
          * @param in Input data, batch slabs of rows x cols, numel elements.
          * @param out Output data, batch slabs of cols x rows, numel elements.
@@ -90,10 +89,12 @@ namespace BeanTensor::Tensors::detail {
         const auto cols = t.shape[t.ndim - 1];
         const auto numel = t.numel;
         /**
+         * @internal
          * Captures raw pointers, element byte width, rows, cols and numel by value, so the lambda stays valid after the enclosing call returns.
          * Dispatches on the element byte width (1, 2, 4 or 8) to run_transpose over the matching unsigned word type, then calls hipStreamSynchronize(nullptr) so the future completes only once out is written.
          * Any other byte width throws ErrorHandling::UnReachableCode.
          * Runs on a CPU thread pool thread (High priority) via the async pool; the host call has already returned. Any exception thrown here (including a failed HIP_CHECK_ERROR) is captured in the shared future and rethrown at sync().
+         * @endinternal
          * @brief Async pool worker that launches the transpose kernel for the element width and syncs the stream.
          */
         const auto worker = [=] {

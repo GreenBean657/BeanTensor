@@ -1,9 +1,9 @@
 /**
  * @file Elementwise.hpp
  * @author GreenBean
- * @brief CPU only build fall back for elementwise ops - throws and does nothing else.
- * @version 0.1
- * @date 2026-10-22
+ * @brief CPU-only build fallback for the elementwise ops.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

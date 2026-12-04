@@ -3,8 +3,8 @@
  * @author GreenBean
  * @brief Process-wide out-of-memory policy: preserve/log/throw, H2D->CPU
  *        fallback, and checkpoint-and-throw via an application hook.
- * @version 0.1
- * @date 2026-11-14
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -104,7 +104,7 @@ namespace BeanTensor::Helpers {
          * CheckpointAndThrow mode, invokes the checkpoint hook and returns
          * Rethrow. All other cases return Rethrow.
          * @brief Handle a device-transfer failure.
-         * @param classification Failure classification from M1's hook.
+         * @param classification Failure classification from the transfer path.
          * @param e The exception that was thrown.
          * @param tensor The tensor being transferred.
          * @return Action the failure site should take.

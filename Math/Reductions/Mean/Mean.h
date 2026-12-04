@@ -1,9 +1,9 @@
 /**
  * @file Mean.h
  * @author GreenBean
- * @brief Entry point for mean (cpu vs gpu).
- * @version 0.2
- * @date 2026-10-22
+ * @brief Entry point for mean (CPU vs GPU).
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 

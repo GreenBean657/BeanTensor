@@ -1,12 +1,11 @@
 /**
  * @file GradScaler.cpp
  * @author GreenBean
- * @brief CPU backend and main GradScaler class implementation: in-place scalar
- * division of float-kind gradients, finite check via sub/equal/min, and
- * dynamic scale management. GPU backend is in GradScalerCUDA.cu /
- * GradScalerHIP.cpp.
- * @version 0.1
- * @date 2026-11-14
+ * @brief CPU backend and main GradScaler class implementation: in-place
+ * scalar division of float-kind gradients, finite check via sub/equal/min,
+ * and dynamic scale management.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include "Math/Optimization/GradScaler/GradScaler.h"
 
@@ -51,9 +50,9 @@ namespace BeanTensor::Optimization {
 
     namespace {
         /**
-         * fp32 in-place division. The inverse scale is precomputed in fp32 so
-         * division is a single fp32 multiply.
-         * @brief Divide a float32 buffer by scale.
+         * FP32 in-place division. The inverse scale is precomputed in FP32 so
+         * division is a single FP32 multiply.
+         * @brief Divide an FP32 buffer by scale.
          */
         void div_scalar_range_fp32(float32_t* ptr, const float32_t inv_scale,
                                    const size_t begin, const size_t end) {
@@ -63,8 +62,8 @@ namespace BeanTensor::Optimization {
         }
 
         /**
-         * fp64 in-place division in full fp64 precision.
-         * @brief Divide a float64 buffer by scale.
+         * FP64 in-place division in full FP64 precision.
+         * @brief Divide an FP64 buffer by scale.
          */
         void div_scalar_range_fp64(float64_t* ptr, const float64_t inv_scale,
                                    const size_t begin, const size_t end) {
@@ -74,9 +73,9 @@ namespace BeanTensor::Optimization {
         }
 
         /**
-         * fp16/bf16 in-place division: widen to fp32, multiply by the fp32
+         * FP16/BF16 in-place division: widen to FP32, multiply by the FP32
          * inverse scale, narrow RNE back to storage. This keeps 1/scale in
-         * fp32 even when it would underflow if narrowed to fp16 first.
+         * FP32 even when it would underflow if narrowed to FP16 first.
          * @brief Divide a half-precision buffer by scale.
          */
         template<typename H>
@@ -88,7 +87,7 @@ namespace BeanTensor::Optimization {
         }
 
         /**
-         * Packed x2 in-place division: per-lane widen/fp32-multiply/narrow.
+         * Packed x2 in-place division: per-lane widen/FP32-multiply/narrow.
          * @brief Divide a packed half-precision buffer by scale.
          */
         template<typename P>
@@ -151,9 +150,9 @@ namespace BeanTensor::Optimization::detail {
 
     /**
      * CPU in-place division of a contiguous float-kind tensor by a scalar.
-     * Computes 1/scale in the matching precision (fp64 for fp64 storage,
-     * otherwise fp32) and multiplies in place; fp16/bf16/packed lanes widen to
-     * fp32 for the multiply and narrow RNE on store.
+     * Computes 1/scale in the matching precision (FP64 for FP64 storage,
+     * otherwise FP32) and multiplies in place; FP16/BF16/packed lanes widen
+     * to FP32 for the multiply and narrow RNE on store.
      * @brief CPU backend for GradScaler::unscale_tensor_.
      * @param grad Gradient tensor (updated in place).
      * @param scale Current scale factor.

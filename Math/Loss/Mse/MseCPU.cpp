@@ -1,10 +1,9 @@
 /**
  * @file MseCPU.cpp
  * @author GreenBean
- * @brief CPU backend for mse. Hosts the Tensor::mse method definition
- * (mirrors how Tensor::softmax_ce lives in SoftmaxCECPU.cpp).
- * @version 0.2
- * @date 2026-10-26
+ * @brief CPU backend for mse. Hosts the Tensor::mse method definition.
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include <cstdint>
 #include <future>
@@ -27,9 +26,9 @@ namespace BeanTensor::Tensors::detail {
         // --------------------------- mse kernels ---------------------------
 
         /**
-         * fp32 accumulates in fp32, fp64 in fp64 — the same accumulator-width
-         * taxonomy as sum()/mean(); the per-chunk partials merge in fp64 below.
-         * @brief Scalar range MSE partial (fp32/fp64).
+         * FP32 accumulates in FP32, FP64 in FP64 — the same accumulator-width
+         * taxonomy as sum()/mean(); the per-chunk partials merge in FP64 below.
+         * @brief Scalar range MSE partial (FP32/FP64).
          * @param p Predictions, read only.
          * @param t Targets, read only.
          * @param begin First element processed.
@@ -47,7 +46,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Scalar range MSE partial (fp16/bf16, widened fp32 compute).
+         * @brief Scalar range MSE partial (FP16/BF16, widened FP32 compute).
          * @param p Predictions, read only.
          * @param t Targets, read only.
          * @param begin First element processed.
@@ -68,7 +67,7 @@ namespace BeanTensor::Tensors::detail {
          * Both lanes of every element feed ONE scalar accumulator: the loss is
          * a single mean over all logical values, so packed dtypes divide by
          * 2 * numel on store (see Tensor::mse's contract).
-         * @brief Scalar range MSE partial (fp16x2/bf16x2, per-lane fp32 compute).
+         * @brief Scalar range MSE partial (FP16x2/BF16x2, per-lane FP32 compute).
          * @param p Predictions, read only.
          * @param t Targets, read only.
          * @param begin First element processed.
@@ -90,10 +89,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Unlike sum()'s modular uint64 contract, the loss accumulates in fp64
+         * Unlike sum()'s modular UINT64 contract, the loss accumulates in FP64
          * (a wrapped mean would be meaningless); narrowing clamps and
          * truncates toward zero, a NaN mean stores 0 (store_loss_mean).
-         * @brief Scalar range MSE partial (all plain integer dtypes, fp64 accumulate).
+         * @brief Scalar range MSE partial (all plain integer dtypes, FP64 accumulate).
          * @param p Predictions, read only.
          * @param t Targets, read only.
          * @param begin First element processed.
@@ -111,8 +110,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Both nibbles feed one fp64 accumulator (2 * numel divides on store).
-         * @brief Scalar range MSE partial (int4x2, per-nibble fp64 compute).
+         * Both nibbles feed one FP64 accumulator (2 * numel divides on store).
+         * @brief Scalar range MSE partial (INT4x2, per-nibble FP64 compute).
          * @param p Predictions, read only.
          * @param t Targets, read only.
          * @param begin First element processed.
@@ -132,9 +131,9 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * Chunks the squared-difference reduction across the pool into per-chunk
-     * partials (accumulator width per dtype: fp32 for fp32, fp32-widened for
-     * halfs/packed, fp64 for fp64/integers), merges the partials in fp64,
-     * divides by the logical element count (2 * numel for packed/int4x2, whose
+     * partials (accumulator width per dtype: FP32 for FP32, FP32-widened for
+     * halfs/packed, FP64 for FP64/integers), merges the partials in FP64,
+     * divides by the logical element count (2 * numel for packed/INT4x2, whose
      * lanes/nibbles are logical elements) and narrows into out. Reduction
      * order is backend-defined, so float losses are not guaranteed
      * bit-identical between CPU/SIMD/GPU tiers (same documented contract as

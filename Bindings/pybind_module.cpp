@@ -71,8 +71,11 @@ using BeanTensor::Tensors::Tensor;
 namespace {
 
     /**
-     * @brief Raise a Python RuntimeError; pybind11 ships no py::runtime_error,
-     * so this is the documented idiom for the generic Python error type.
+     * @brief Raise a Python RuntimeError.
+     * @internal
+     * pybind11 ships no py::runtime_error, so this is the documented idiom
+     * for the generic Python error type.
+     * @endinternal
      * @param msg Error message, copied into the Python exception.
      */
     [[noreturn]] void raise_runtime_error(const char* msg) {
@@ -81,8 +84,7 @@ namespace {
     }
 
     /**
-     * @brief Map a NumPy dtype onto the engine dtype for every NumPy-native
-     * scalar dtype with an engine counterpart (float16 through uint64).
+     * @brief Map a NumPy dtype onto the matching engine dtype.
      * @param dt NumPy dtype of the source array.
      * @return Matching engine dtype.
      * @throws py::value_error The dtype has no engine counterpart (bool,
@@ -176,10 +178,12 @@ namespace {
      * @throws py::value_error The dtype has no NumPy-native counterpart
      *         (BFloat16, BFloat16x2, Float16x2, Int4x2); read those with
      *         to_bytes() instead.
-     * @note The bulk read copies the tensor's base buffer. Every tensor the
-     *       current binding surface can produce is freshly allocated and
-     *       contiguous; engine-side strided views would need per-element
-     *       readback once view-producing ops are bound.
+     * @note The bulk read copies the tensor's base buffer.
+     * @internal
+     * Every tensor the current binding surface can produce is freshly
+     * allocated and contiguous; engine-side strided views would need
+     * per-element readback once view-producing ops are bound.
+     * @endinternal
      */
     [[nodiscard]] py::array to_numpy(const Tensor& t) {
         if (t.get_device() != Device::CPU) {
@@ -228,7 +232,7 @@ namespace {
 
     /**
      * @brief Overwrite a CPU tensor's whole payload in place with one bulk
-     *        host write, the exact inverse direction of to_numpy's bulk read.
+     *        host write.
      * @param t Target tensor; must live on CPU.
      * @param arr Source array; must be C-contiguous, carry a NumPy-native
      *            dtype matching the tensor's dtype exactly, and have exactly
@@ -300,7 +304,7 @@ namespace {
     /**
      * @brief Build a tensor from raw element bytes (the only host path for the
      *        dtypes NumPy cannot represent: BFloat16, the x2 float packs and
-     *        Int4x2 — and any future dtype).
+     *        Int4x2).
      * @param data Little-endian element bytes, exactly element_count times the
      *        dtype's element size.
      * @param shape Tensor shape.
@@ -334,7 +338,7 @@ namespace {
 
     /**
      * @brief Sync the tensor and copy its element bytes out to a Python bytes
-     *        object — the exact inverse of from_bytes.
+     *        object.
      * @param t Source tensor.
      * @return Exactly element_count times the dtype's element size bytes.
      */
@@ -460,12 +464,15 @@ namespace {
     }
 
     /**
+     * @brief Build a Sequential by moving each list element's holder.
+     * Children auto-number ("0", "1", ...) via Sequential::append with an
+     * empty name, matching the C++ make() path.
+     * @internal
      * The one-step container form: pybind11 3.1 moves the default
      * std::unique_ptr<Module> holder out of each list element, so the
      * Python-side temporaries transfer ownership into the registry and may be
-     * deleted immediately. Children auto-number ("0", "1", ...) via
-     * Sequential::append with an empty name, matching the C++ make() path.
-     * @brief Build a Sequential by moving each list element's holder.
+     * deleted immediately.
+     * @endinternal
      * @param layers Python list of Module instances (Linear/Relu/Gelu/...).
      * @return The assembled Sequential as a Module handle.
      */
@@ -478,8 +485,10 @@ namespace {
     }
 
     /**
-     * @brief Load one MNIST split as flat rank-2 rows through the header-only
-     * demos::mnist utilities.
+     * @brief Load one MNIST split as flat rank-2 rows.
+     * @internal
+     * Goes through the header-only demos::mnist utilities.
+     * @endinternal
      * @param dir Directory holding the uncompressed IDX files.
      * @param train True selects the 60k train pair (t10k-* when false).
      * @param dtype Model dtype for the pixel rows; the host staging buffer is
@@ -519,10 +528,12 @@ namespace {
     }
 
     /**
-     * @brief Load one MNIST split as NCHW rank-4 {N, 1, 28, 28} images
-     *        through the header-only demos::mnist utilities (the CNN demo's
-     *        data path; C=1 NCHW is pixel-order contiguous, so the flat IDX
-     *        payload maps 1:1).
+     * @brief Load one MNIST split as NCHW rank-4 {N, 1, 28, 28} images.
+     * @internal
+     * Goes through the header-only demos::mnist utilities (the CNN demo's
+     * data path); C=1 NCHW is pixel-order contiguous, so the flat IDX
+     * payload maps 1:1.
+     * @endinternal
      * @param dir Directory holding the uncompressed IDX files.
      * @param train True selects the 60k train pair (t10k-* when false).
      * @param dtype Model dtype for the images; the host staging buffer is
@@ -658,7 +669,7 @@ namespace {
      *        policy, normalization) depart from the engine defaults.
      * @return The CsvDataset: features {N, F} in opts.feature_dtype, labels
      *         {N} Int32 class ids, plus null_count, feature/label names and
-     *         the NaN-skipped per-column stats csv_demo.cpp prints.
+     *         the NaN-skipped per-column stats.
      * @throws RuntimeError The file cannot be opened or a cell violates the
      *         chosen policies; the engine's message is preserved through the
      *         module's exception translator.
@@ -705,9 +716,7 @@ PYBIND11_MODULE(beantensor, m) {
         .value("Full", CheckpointLevel::Full);
 
     /**
-     * CSV parsing policies; member names mirror Data/Csv.h exactly. Note
-     * CsvNormalize.None is reachable only through getattr — "None" is not a
-     * dotted-access name in Python syntax.
+     * CSV parsing policies; member names mirror Data/Csv.h exactly.
      */
     py::enum_<CsvNullPolicy>(m, "CsvNullPolicy")
         .value("KeepNaN", CsvNullPolicy::KeepNaN)
@@ -716,6 +725,8 @@ PYBIND11_MODULE(beantensor, m) {
         .value("FillMedian", CsvNullPolicy::FillMedian)
         .value("FillConstant", CsvNullPolicy::FillConstant);
 
+    // CsvNormalize.None is reachable only through getattr — "None" is not a
+    // dotted-access name in Python syntax.
     py::enum_<CsvNormalize>(m, "CsvNormalize")
         .value("None", CsvNormalize::None)
         .value("MinMax", CsvNormalize::MinMax)

@@ -2,12 +2,8 @@
  * @file SumCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for the sum op.
- * Divergent twin of Math/Reductions/Sum/SumHIP.cpp — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing,
- * same uint64 wrap integer sums.
- * @version 0.3
- * @date 2026-10-25
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <algorithm>
@@ -32,31 +28,31 @@ namespace BeanTensor::Tensors::detail {
 
     namespace {
         /**
-         * @brief Widen one element to its accumulator (fp32 passthrough).
+         * @brief Widen one element to its accumulator (FP32 passthrough).
          * @param v Element.
          * @return Accumulator value.
          */
         __device__ __forceinline__ float32_t widen_acc(const float32_t v) { return v; }
         /**
-         * @brief Widen one element to its accumulator (fp64 passthrough).
+         * @brief Widen one element to its accumulator (FP64 passthrough).
          * @param v Element.
          * @return Accumulator value.
          */
         __device__ __forceinline__ float64_t widen_acc(const float64_t v) { return v; }
         /**
-         * @brief Widen one element to its accumulator (fp16 -> fp32).
+         * @brief Widen one element to its accumulator (FP16 -> FP32).
          * @param v Element.
          * @return Accumulator value.
          */
         __device__ __forceinline__ float32_t widen_acc(const float16_t v) { return __half2float(v); }
         /**
-         * @brief Widen one element to its accumulator (bf16 -> fp32).
+         * @brief Widen one element to its accumulator (BF16 -> FP32).
          * @param v Element.
          * @return Accumulator value.
          */
         __device__ __forceinline__ float32_t widen_acc(const bfloat16_t v) { return __bfloat162float(v); }
         /**
-         * @brief Widen one packed element to its accumulator lanes (fp16x2 -> float2).
+         * @brief Widen one packed element to its accumulator lanes (FP16x2 -> float2).
          * @param v Packed element.
          * @return Accumulator pair {lo, hi}.
          */
@@ -64,7 +60,7 @@ namespace BeanTensor::Tensors::detail {
             return make_float2(__half2float(__low2half(v)), __half2float(__high2half(v)));
         }
         /**
-         * @brief Widen one packed element to its accumulator lanes (bf16x2 -> float2).
+         * @brief Widen one packed element to its accumulator lanes (BF16x2 -> float2).
          * @param v Packed element.
          * @return Accumulator pair {lo, hi}.
          */
@@ -73,7 +69,7 @@ namespace BeanTensor::Tensors::detail {
         }
         /**
          * Raw nibbles accumulate, a nibble IS its two's-complement residue.
-         * @brief Widen one packed element to its accumulator lanes (int4x2 -> uint2).
+         * @brief Widen one packed element to its accumulator lanes (INT4x2 -> uint2).
          * @param v Packed element.
          * @return Accumulator pair {lo, hi} of raw nibbles.
          */
@@ -83,7 +79,7 @@ namespace BeanTensor::Tensors::detail {
         }
         /**
          * Modular accumulate keeps every backend/chunking bit-identical.
-         * @brief Widen one integer element to its unsigned twin in uint64.
+         * @brief Widen one integer element to its unsigned twin in UINT64.
          * @param v Element.
          * @return Accumulator value.
          */
@@ -93,35 +89,35 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Accumulator add (fp32).
+         * @brief Accumulator add (FP32).
          * @param a Left accumulator.
          * @param b Right accumulator.
          * @return a + b.
          */
         __device__ __forceinline__ float32_t acc_add(const float32_t a, const float32_t b) { return a + b; }
         /**
-         * @brief Accumulator add (fp64).
+         * @brief Accumulator add (FP64).
          * @param a Left accumulator.
          * @param b Right accumulator.
          * @return a + b.
          */
         __device__ __forceinline__ float64_t acc_add(const float64_t a, const float64_t b) { return a + b; }
         /**
-         * @brief Accumulator add (uint64, modular).
+         * @brief Accumulator add (UINT64, modular).
          * @param a Left accumulator.
          * @param b Right accumulator.
          * @return a + b, wrapping.
          */
         __device__ __forceinline__ uint64_t acc_add(const uint64_t a, const uint64_t b) { return a + b; }
         /**
-         * @brief Accumulator add (per-lane fp32 pair).
+         * @brief Accumulator add (per-lane FP32 pair).
          * @param a Left accumulator.
          * @param b Right accumulator.
          * @return Lane-wise a + b.
          */
         __device__ __forceinline__ float2 acc_add(const float2 a, const float2 b) { return make_float2(a.x + b.x, a.y + b.y); }
         /**
-         * @brief Accumulator add (per-lane uint32 pair, raw nibble sums).
+         * @brief Accumulator add (per-lane UINT32 pair, raw nibble sums).
          * @param a Left accumulator.
          * @param b Right accumulator.
          * @return Lane-wise a + b.
@@ -129,7 +125,9 @@ namespace BeanTensor::Tensors::detail {
         __device__ __forceinline__ uint2 acc_add(const uint2 a, const uint2 b) { return make_uint2(a.x + b.x, a.y + b.y); }
 
         /**
+         * @internal
          * Specialized per accumulator type; the primary template is declared only.
+         * @endinternal
          * @brief Additive identity of a scalar accumulator type.
          */
         template<typename Acc> struct acc_zero_of;
@@ -138,7 +136,9 @@ namespace BeanTensor::Tensors::detail {
         template<> struct acc_zero_of<uint64_t> { static constexpr uint64_t value = 0; };
 
         /**
+         * @internal
          * Dynamic shared memory is allocated untyped; each kernel casts to its Acc.
+         * @endinternal
          * @brief Typed pointer to the block's dynamic shared memory.
          * @tparam Acc Accumulator type for this reduction.
          * @return Pointer to the launch-supplied shared memory.
@@ -164,7 +164,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Grid-stride per-thread partials, shared-memory tree reduction per block, one partial per block.
+         * @endinternal
          * @note Stage 1 of the two-stage sum.
          * @brief Sum partial kernel (all dtypes).
          * @param data Input elements.
@@ -202,7 +204,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Fp16/bf16 narrow via RNE matching the unaccel pathway, packed lanes independently, ints by truncation (wrap).
+         * FP16/BF16 narrow via RNE matching the unaccel pathway, packed lanes independently, ints by truncation (wrap).
          * @brief Store the narrowed sum into out[0].
          * @param out Output element.
          * @param total Final accumulator.
@@ -225,7 +227,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Single block reduces the per-block partials and writes the narrowed result to out[0].
+         * @endinternal
          * @note Stage 2 of the two-stage sum.
          * @brief Sum finalize kernel.
          * @param partials Per-block accumulators from sum_partial_kernel.
@@ -261,7 +265,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Scratch is worker-local alloc/free; the free syncs the default stream, so the result is complete in out before the worker returns.
+         * @endinternal
          * @brief Host-side two-stage sum.
          * @param data Input elements.
          * @param numel Element count.
@@ -297,8 +303,10 @@ namespace BeanTensor::Tensors::detail {
         const auto dtype = t.dtype;
         const auto numel = t.numel;
         /**
+         * @internal
          * Raw pointers are captured by value: the future lands on the tensors, so buffer teardown
          * always drains this worker first. Dispatches on dtype to the typed host launcher.
+         * @endinternal
          * @brief Pool worker for the GPU sum reduction.
          * @note Lambda subcall. Self-execution prohibited.
          */

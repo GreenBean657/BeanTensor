@@ -2,10 +2,11 @@
  * @file Flatten.h
  * @author GreenBean
  * @brief Parameter-free Flatten layer: forward = Tensor::flatten on the input.
- * Joins the computation graph when its input requires grad (FlattenG backward:
- * dx = reshape(dy, x.shape())).
- * @version 0.2
- * @date 2026-11-05
+ * @internal
+ * FlattenG backward: dx = reshape(dy, x.shape()).
+ * @endinternal
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -23,7 +24,7 @@ namespace BeanTensor::Modules {
     class Flatten : public Module {
     public:
         /**
-         * @brief forward: Tensor::flatten of the input.
+         * @brief Forward: Tensor::flatten of the input.
          * @return Rank-2 view of the input, shape {d0, numel/d0}.
          */
         [[nodiscard]] Tensors::Tensor forward(const Tensors::Tensor&) override;

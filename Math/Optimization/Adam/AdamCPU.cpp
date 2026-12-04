@@ -2,13 +2,15 @@
  * @file AdamCPU.cpp
  * @author GreenBean
  * @brief CPU backend for adam_update. Hosts the Tensor::adam_update and
- * Tensor::adam_step method definitions (mirrors how Tensor::sgd_update lives
- * in SgdUpdateCPU.cpp), plus the optimizer-side moment state map: Adam needs
- * per-parameter first/second moments and a step count, and Tensor's verified
- * sizeof layout must not grow, so the state lives in an external map keyed by
- * the parameter's address (this file) instead of new Tensor members.
- * @version 0.1.5
- * @date 2026-10-26
+ * Tensor::adam_step method definitions.
+ * @internal
+ * The optimizer-side moment state map lives here: Adam needs per-parameter
+ * first/second moments and a step count, and Tensor's verified sizeof layout
+ * must not grow, so the state lives in an external map keyed by the
+ * parameter's address instead of new Tensor members.
+ * @endinternal
+ * @version 0.1.6
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>
@@ -84,8 +86,8 @@ namespace BeanTensor::Tensors::detail {
          * w = fma(-lr, (m/bc1) / (sqrt(v/bc2) + eps), w). All math in T's
          * storage width with single-rounding fma (matches the FMA-based
          * dispatch of the other optimization kernels); std::fma/std::sqrt
-         * resolve to the fp32 (fmaf/sqrtf) or fp64 forms by overload.
-         * @brief Scalar range Adam (fp32/fp64).
+         * resolve to the FP32 (fmaf/sqrtf) or FP64 forms by overload.
+         * @brief Scalar range Adam (FP32/FP64).
          * @param w Weights, updated in place.
          * @param m First moments, updated in place.
          * @param v Second moments, updated in place.
@@ -117,10 +119,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Widen to fp32, compute the fp32 Adam update, narrow m/v/w RNE
+         * Widen to FP32, compute the FP32 Adam update, narrow m/v/w RNE
          * (unaccel pathway). The stored (narrowed) moments feed the next
          * step, exactly like the storage-width kernels.
-         * @brief Scalar range Adam (fp16/bf16, fp32 compute).
+         * @brief Scalar range Adam (FP16/BF16, FP32 compute).
          * @param w Weights, updated in place.
          * @param m First moments, updated in place.
          * @param v Second moments, updated in place.
@@ -155,7 +157,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Per-lane widen/compute/narrow, repacked on store.
-         * @brief Scalar range Adam (fp16x2/bf16x2, per-lane fp32 compute).
+         * @brief Scalar range Adam (FP16x2/BF16x2, per-lane FP32 compute).
          * @param w Weights, updated in place.
          * @param m First moments, updated in place.
          * @param v Second moments, updated in place.
@@ -184,14 +186,13 @@ namespace BeanTensor::Tensors::detail {
                 const auto v_bits = Intrinsics::detail::bit_cast_memcpy<uint32_t>(v[i]);
                 const auto g_bits = Intrinsics::detail::bit_cast_memcpy<uint32_t>(g[i]);
                 /**
-                 * Runs the fp32 Adam lane update for one packed lane. Captures b1/b2/omb1/omb2/bc1/bc2/lr/eps/neg_lr by reference.
+                 * Runs the FP32 Adam lane update for one packed lane. Captures b1/b2/omb1/omb2/bc1/bc2/lr/eps/neg_lr by reference.
                  * @brief Update one packed lane.
                  * @param w_lane Current weight lane bits.
                  * @param m_lane Current first-moment lane bits.
                  * @param v_lane Current second-moment lane bits.
                  * @param g_lane Gradient lane bits.
                  * @return The narrowed (weight, first moment, second moment) lane bits.
-                 * @note Lambda subcall. Self-execution prohibited.
                  */
                 auto lane_step = [&](const uint16_t w_lane, const uint16_t m_lane, const uint16_t v_lane, const uint16_t g_lane) {
                     const auto gm = widen_lane(lane_lo<H>(static_cast<uint32_t>(g_lane)));
@@ -265,10 +266,10 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * Dispatches on dtype over the float kinds (the Tensor method rejects
-     * integer kinds before reaching here): fp32/fp64 in their storage width,
-     * fp16/bf16 and the lanes of packed x2 widened to fp32 with RNE narrowing
+     * integer kinds before reaching here): FP32/FP64 in their storage width,
+     * FP16/BF16 and the lanes of packed x2 widened to FP32 with RNE narrowing
      * on store. Chunked across the CPU thread pool; hyperparameters arrive as
-     * fp64 and cast once per range.
+     * FP64 and cast once per range.
      * @brief CPU in-place Adam moment step.
      * @param w Weights, updated in place.
      * @param grad Gradients, same shape/dtype/device as w.

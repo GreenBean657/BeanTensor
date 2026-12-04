@@ -4,10 +4,12 @@
  * @brief Shared helpers for the indexing/view backward ops (index_select,
  * gather, cat, slice): little-endian index reads (forward already bounds-checked
  * the index tensor; backward re-reads it as a graph constant) and per-element
- * gradient accumulation mirroring the grad_acc dtype contracts. Header-only:
- * everything here is a template or inline.
- * @version 0.1
- * @date 2026-11-14
+ * gradient accumulation mirroring the grad_acc dtype contracts.
+ * @internal
+ * Header-only: everything here is a template or inline.
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -39,9 +41,9 @@ namespace BeanTensor::Tensors::detail::indexing_g_shared {
 
     /**
      * Accumulates one gradient element, w += d, under the grad_acc dtype
-     * contracts (Math/Autograd/GradAcc): fp32/fp64 add in storage width, halfs
-     * widen to fp32 and narrow RNE, packed dtypes compute per lane, integers
-     * wrap through the unsigned twin, int4x2 wraps per nibble. Duplicate-index
+     * contracts (Math/Autograd/GradAcc): FP32/FP64 add in storage width, halfs
+     * widen to FP32 and narrow RNE, packed dtypes compute per lane, integers
+     * wrap through the unsigned twin, INT4x2 wraps per nibble. Duplicate-index
      * scatter calls this in ascending pick order per destination element, so
      * the accumulation order is deterministic and identical on every backend.
      * @brief Per-element gradient accumulation (all dtypes).

@@ -2,8 +2,8 @@
  * @file SoftmaxKernels.h
  * @author GreenBean
  * @brief SIMD kernels + runtime probes for standalone rank-2 softmax.
- * @version 0.1
- * @date 2026-10-28
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -27,25 +27,25 @@ namespace BeanTensor::Math::Activations {
     [[nodiscard]] bool softmax_avx512_available();
 
     /**
-     * Numerically stable row softmax over [begin, end) rows of a rank-2 fp32 tensor
+     * Numerically stable row softmax over [begin, end) rows of a rank-2 FP32 tensor
      * with cols classes per row. Rows are independent; the kernel uses scalar exp
      * to preserve the 1e-5 accuracy contract.
-     * @brief AVX2 range softmax (fp32).
+     * @brief AVX2 range softmax (FP32).
      */
     void softmax_f32_range_avx2(float32_t* out, const float32_t* in, size_t rows, size_t cols, size_t begin, size_t end);
     /**
-     * Numerically stable row softmax over [begin, end) rows of a rank-2 fp64 tensor.
-     * @brief AVX2 range softmax (fp64).
+     * Numerically stable row softmax over [begin, end) rows of a rank-2 FP64 tensor.
+     * @brief AVX2 range softmax (FP64).
      */
     void softmax_f64_range_avx2(float64_t* out, const float64_t* in, size_t rows, size_t cols, size_t begin, size_t end);
     /**
-     * Numerically stable row softmax over [begin, end) rows of a rank-2 fp32 tensor.
-     * @brief AVX512 range softmax (fp32).
+     * Numerically stable row softmax over [begin, end) rows of a rank-2 FP32 tensor.
+     * @brief AVX512 range softmax (FP32).
      */
     void softmax_f32_range_avx512(float32_t* out, const float32_t* in, size_t rows, size_t cols, size_t begin, size_t end);
     /**
-     * Numerically stable row softmax over [begin, end) rows of a rank-2 fp64 tensor.
-     * @brief AVX512 range softmax (fp64).
+     * Numerically stable row softmax over [begin, end) rows of a rank-2 FP64 tensor.
+     * @brief AVX512 range softmax (FP64).
      */
     void softmax_f64_range_avx512(float64_t* out, const float64_t* in, size_t rows, size_t cols, size_t begin, size_t end);
 }

@@ -2,12 +2,8 @@
  * @file ReluHIP.cpp
  * @author GreenBean
  * @brief HIP/ROCm backend for relu.
- * Divergent twin of Math/Activations/Relu/ReluCUDA.cu — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing,
- * same NaN propagation.
- * @version 0.1
- * @date 2026-10-20
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -29,7 +25,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Elementwise relu: out[i] = in[i] < 0 ? 0 : in[i]. NaN propagates (the
-         * comparison is false for NaN), -0.0 survives; half kinds widen to fp32,
+         * comparison is false for NaN), -0.0 survives; half kinds widen to FP32,
          * relu, and narrow RNE; packed dtypes relu per lane; unsigned integers
          * copy through.
          * @brief Elementwise relu kernel (all dtypes).

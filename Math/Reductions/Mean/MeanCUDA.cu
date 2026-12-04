@@ -2,12 +2,8 @@
  * @file MeanCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for the mean op.
- * Divergent twin of Math/Reductions/Mean/MeanHIP.cpp — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing,
- * same fp64 integer accumulation with truncate-toward-zero + clamp narrowing.
- * @version 0.2
- * @date 2026-10-25
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <algorithm>
@@ -31,31 +27,31 @@ namespace BeanTensor::Tensors::detail {
 
     namespace {
         /**
-         * @brief Widen one element to its mean accumulator (fp32 passthrough).
+         * @brief Widen one element to its mean accumulator (FP32 passthrough).
          * @param v Element.
          * @return Accumulator value.
          */
         __device__ __forceinline__ float32_t mean_widen(const float32_t v) { return v; }
         /**
-         * @brief Widen one element to its mean accumulator (fp64 passthrough).
+         * @brief Widen one element to its mean accumulator (FP64 passthrough).
          * @param v Element.
          * @return Accumulator value.
          */
         __device__ __forceinline__ float64_t mean_widen(const float64_t v) { return v; }
         /**
-         * @brief Widen one element to its mean accumulator (fp16 -> fp32).
+         * @brief Widen one element to its mean accumulator (FP16 -> FP32).
          * @param v Element.
          * @return Accumulator value.
          */
         __device__ __forceinline__ float32_t mean_widen(const float16_t v) { return __half2float(v); }
         /**
-         * @brief Widen one element to its mean accumulator (bf16 -> fp32).
+         * @brief Widen one element to its mean accumulator (BF16 -> FP32).
          * @param v Element.
          * @return Accumulator value.
          */
         __device__ __forceinline__ float32_t mean_widen(const bfloat16_t v) { return __bfloat162float(v); }
         /**
-         * @brief Widen one packed element to its mean accumulator lanes (fp16x2 -> float2).
+         * @brief Widen one packed element to its mean accumulator lanes (FP16x2 -> float2).
          * @param v Packed element.
          * @return Accumulator pair {lo, hi}.
          */
@@ -63,7 +59,7 @@ namespace BeanTensor::Tensors::detail {
             return make_float2(__half2float(__low2half(v)), __half2float(__high2half(v)));
         }
         /**
-         * @brief Widen one packed element to its mean accumulator lanes (bf16x2 -> float2).
+         * @brief Widen one packed element to its mean accumulator lanes (BF16x2 -> float2).
          * @param v Packed element.
          * @return Accumulator pair {lo, hi}.
          */
@@ -72,8 +68,8 @@ namespace BeanTensor::Tensors::detail {
         }
         /**
          * Signed lanes, unlike the raw-nibble sum accumulate: a wrapped sum divided by numel
-         * would be meaningless. Every nibble value is exact in fp32.
-         * @brief Widen one packed element to its mean accumulator lanes (int4x2 -> float2, signed).
+         * would be meaningless. Every nibble value is exact in FP32.
+         * @brief Widen one packed element to its mean accumulator lanes (INT4x2 -> float2, signed).
          * @param v Packed element.
          * @return Accumulator pair {lo, hi} of signed lane values.
          */
@@ -81,9 +77,9 @@ namespace BeanTensor::Tensors::detail {
             return make_float2(dev_i4_lo(v), dev_i4_hi(v));
         }
         /**
-         * The mean accumulates integers in fp64 (no modular wrap, unlike sum). Values past 2^53
-         * in magnitude can lose low bits (documented).
-         * @brief Widen one integer element to fp64.
+         * The mean accumulates integers in FP64 (no modular wrap, unlike sum). Values past 2^53
+         * in magnitude can lose low bits.
+         * @brief Widen one integer element to FP64.
          * @param v Element.
          * @return Accumulator value.
          */
@@ -93,21 +89,21 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Accumulator add (fp32).
+         * @brief Accumulator add (FP32).
          * @param a Left accumulator.
          * @param b Right accumulator.
          * @return a + b.
          */
         __device__ __forceinline__ float32_t mean_add(const float32_t a, const float32_t b) { return a + b; }
         /**
-         * @brief Accumulator add (fp64).
+         * @brief Accumulator add (FP64).
          * @param a Left accumulator.
          * @param b Right accumulator.
          * @return a + b.
          */
         __device__ __forceinline__ float64_t mean_add(const float64_t a, const float64_t b) { return a + b; }
         /**
-         * @brief Accumulator add (per-lane fp32 pair).
+         * @brief Accumulator add (per-lane FP32 pair).
          * @param a Left accumulator.
          * @param b Right accumulator.
          * @return Lane-wise a + b.
@@ -115,7 +111,9 @@ namespace BeanTensor::Tensors::detail {
         __device__ __forceinline__ float2 mean_add(const float2 a, const float2 b) { return make_float2(a.x + b.x, a.y + b.y); }
 
         /**
+         * @internal
          * Specialized per accumulator type; the primary template is declared only.
+         * @endinternal
          * @brief Additive identity of a scalar accumulator type.
          */
         template<typename Acc> struct mean_zero_of;
@@ -123,7 +121,9 @@ namespace BeanTensor::Tensors::detail {
         template<> struct mean_zero_of<float64_t> { static constexpr float64_t value = 0.0; };
 
         /**
+         * @internal
          * Dynamic shared memory is allocated untyped; each kernel casts to its Acc.
+         * @endinternal
          * @brief Typed pointer to the block's dynamic shared memory.
          * @tparam Acc Accumulator type for this reduction.
          * @return Pointer to the launch-supplied shared memory.
@@ -150,12 +150,12 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Clamp to the dtype range, then truncate toward zero — the same narrowing rule as the
-         * GradDType float->int boundary cast. The uint64/int64 maxima round UP to 2^64/2^63 in
-         * fp64, so the >= guard must fire before the static_cast (UB at exactly 2^64/2^63).
+         * GradDType float->int boundary cast. The UINT64/INT64 maxima round UP to 2^64/2^63 in
+         * FP64, so the >= guard must fire before the static_cast (UB at exactly 2^64/2^63).
          * A NaN mean stores 0 (there is no integer NaN); unreachable here, inputs are integers.
          * The bounds are computed on the host (nvcc rejects numeric_limits in device code) and
-         * are T's lowest()/max(); they are widened to fp64 only for the comparison.
-         * @brief Narrow an fp64 mean to an integer dtype.
+         * are T's lowest()/max(); they are widened to FP64 only for the comparison.
+         * @brief Narrow an FP64 mean to an integer dtype.
          * @param v FP64 mean.
          * @param lo T's lowest().
          * @param hi T's max().
@@ -178,8 +178,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Divides the final accumulator by numel, then narrows: fp16/bf16 via RNE matching the
-         * unaccel pathway, packed lanes independently, ints truncate toward zero + clamp, int4x2
+         * Divides the final accumulator by numel, then narrows: FP16/BF16 via RNE matching the
+         * unaccel pathway, packed lanes independently, ints truncate toward zero + clamp, INT4x2
          * per lane into [-8, 7].
          * @brief Store the narrowed mean into out[0].
          * @param out Output element.
@@ -215,7 +215,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Grid-stride per-thread partials, shared-memory tree reduction per block, one partial per block.
+         * @endinternal
          * @note Stage 1 of the two-stage mean.
          * @brief Mean partial kernel (all dtypes).
          * @param data Input elements.
@@ -251,8 +253,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Single block reduces the per-block partials, divides by numel, and writes the narrowed
          * mean to out[0].
+         * @endinternal
          * @note Stage 2 of the two-stage mean.
          * @brief Mean finalize kernel.
          * @param partials Per-block accumulators from mean_partial_kernel.
@@ -289,10 +293,12 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Scratch is worker-local alloc/free; the free syncs the default stream, so the result is
          * complete in out before the worker returns. numel == 0 never reaches here
          * (Tensor::mean throws first). Integer bounds are computed on the host (nvcc rejects
          * numeric_limits in device code).
+         * @endinternal
          * @brief Host-side two-stage mean.
          * @param data Input elements.
          * @param numel Element count.
@@ -336,8 +342,10 @@ namespace BeanTensor::Tensors::detail {
         const auto dtype = t.dtype;
         const auto numel = t.numel;
         /**
+         * @internal
          * Raw pointers are captured by value: the future lands on the tensors, so buffer teardown
          * always drains this worker first. Dispatches on dtype to the typed host launcher.
+         * @endinternal
          * @brief Pool worker for the GPU mean reduction.
          * @note Lambda subcall. Self-execution prohibited.
          */

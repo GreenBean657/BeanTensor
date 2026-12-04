@@ -1,9 +1,9 @@
 /**
  * @file SgdUpdateKernels.h
  * @author GreenBean
- * @brief SIMD kernels + runtime probes for sgd_update.
- * @version 0.1
- * @date 2026-10-20
+ * @brief SIMD kernels and runtime probes for sgd_update.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

@@ -2,11 +2,9 @@
  * @file Linear.h
  * @author GreenBean
  * @brief Fully connected layer: weight {in_features, out_features} plus
- * optional bias {out_features}, both registered as named parameters
- * ("weight", "bias") on the Module base, and forward = matmul + bias_add
- * following the project's x(m×k)·w(k×n) GEMM convention.
- * @version 0.5
- * @date 2026-11-05
+ * optional bias {out_features}, and forward = matmul + bias_add.
+ * @version 0.5.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -39,7 +37,6 @@ namespace BeanTensor::Modules {
     class Linear final : public Module {
     public:
         /**
-         * Construct and register the parameters, then initialize them.
          * @brief Construct a Linear layer.
          * @param in_features Input feature count (x's last dimension).
          * @param out_features Output feature count.
@@ -64,7 +61,7 @@ namespace BeanTensor::Modules {
         /**
          * x(m×in)·weight(in×out), then + bias(out) when the layer has one.
          * Joins the computation graph when x or the parameters require grad.
-         * @brief forward: matmul then bias_add.
+         * @brief Forward: matmul then bias_add.
          * @param x Input tensor, rank 2 (or rank-3 batched) with last dimension == in_features.
          * @return x·weight (+ bias).
          */

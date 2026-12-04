@@ -2,12 +2,8 @@
  * @file BceCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for the bce op (binary cross-entropy, probability form).
- * Divergent twin of Math/Loss/Bce/BceHIP.cpp — the two backends are
- * written separately per project rule, but must stay behaviorally identical:
- * same fp32/fp64 compute widths, same RNE narrowing, same clamp epsilon
- * contract.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <cstdint>
@@ -89,7 +85,7 @@ namespace BeanTensor::Tensors::detail {
          * @brief bce per-block partial kernel (all dtypes).
          * @param p Predictions, storage elements.
          * @param t Targets, storage elements.
-         * @param partials Per-block fp64 partial output, gridDim.x elements.
+         * @param partials Per-block FP64 partial output, gridDim.x elements.
          * @param numel Storage element count.
          * @param lane_factor Logical elements per storage element (2 for packed, else 1).
          * @param eps Clamping epsilon in Acc.
@@ -122,10 +118,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Single block reduces the per-block fp64 partials to the mean and
+         * Single block reduces the per-block FP64 partials to the mean and
          * stores it narrowed into out[0].
          * @brief bce finalize kernel.
-         * @param partials Per-block fp64 partials, nblocks elements.
+         * @param partials Per-block FP64 partials, nblocks elements.
          * @param nblocks Number of valid partials.
          * @param n_logical Logical element count the mean divides by.
          * @param out Single-element output tensor data.

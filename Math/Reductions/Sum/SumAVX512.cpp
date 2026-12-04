@@ -1,11 +1,9 @@
 /**
  * @file SumAVX512.cpp
  * @author GreenBean
- * @brief AVX512F kernels for sum (fp32/fp64).
- * Compiled with -mavx512f -mavx512dq -mf16c; execution is gated at runtime via
- * sum_avx512_available().
- * @version 0.1
- * @date 2026-10-20
+ * @brief AVX512F kernels for Sum (FP32/FP64).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <immintrin.h>
 
@@ -15,17 +13,18 @@
 namespace BeanTensor::Math::Reductions {
 
     /**
-     * Cached runtime variable - Gates AVX512F sum kernels on CPU support.
-     * @brief AVX512F verification, for sum kernels.
-     * @return T/F - AVX512F is supported by the CPU.
+     * @brief AVX512F verification for the sum kernels.
+     * @return True when the CPU supports AVX512F.
      */
     bool sum_avx512_available() {
         return IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512F);
     }
 
     /**
+     * @internal
      * Four independent 16-lane accumulators hide add latency, then collapse to one vector.
      * Horizontal reduce via _mm512_reduce_add_ps; remainder lanes are added scalar.
+     * @endinternal
      * @note Order differs from the scalar path, so the result is not bit-identical.
      * @brief AVX512F tree-reduction sum over a range (FP32).
      * @param data Input elements.
@@ -57,8 +56,10 @@ namespace BeanTensor::Math::Reductions {
     }
 
     /**
+     * @internal
      * Four independent 8-lane accumulators hide add latency, then collapse to one vector.
      * Horizontal reduce via _mm512_reduce_add_pd; remainder lanes are added scalar.
+     * @endinternal
      * @note Order differs from the scalar path, so the result is not bit-identical.
      * @brief AVX512F tree-reduction sum over a range (FP64).
      * @param data Input elements.

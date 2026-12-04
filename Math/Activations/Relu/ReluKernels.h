@@ -2,8 +2,8 @@
  * @file ReluKernels.h
  * @author GreenBean
  * @brief SIMD kernels + runtime probes for relu.
- * @version 0.1
- * @date 2026-10-20
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -29,25 +29,25 @@ namespace BeanTensor::Math::Activations {
     /**
      * Computes out[i] = in[i] < 0 ? 0 : in[i] over [begin, end). max(zero, x) keeps -0.0 and propagates NaN,
      * matching the scalar kernels.
-     * @brief AVX2 range relu (fp32).
+     * @brief AVX2 range relu (FP32).
      */
     void relu_f32_range_avx2(float32_t*, const float32_t*, size_t, size_t);
     /**
      * Computes out[i] = in[i] < 0 ? 0 : in[i] over [begin, end). max(zero, x) keeps -0.0 and propagates NaN,
      * matching the scalar kernels.
-     * @brief AVX2 range relu (fp64).
+     * @brief AVX2 range relu (FP64).
      */
     void relu_f64_range_avx2(float64_t*, const float64_t*, size_t, size_t);
     /**
      * Computes out[i] = in[i] < 0 ? 0 : in[i] over [begin, end). max(zero, x) keeps -0.0 and propagates NaN,
      * matching the scalar kernels.
-     * @brief AVX512F range relu (fp32).
+     * @brief AVX512F range relu (FP32).
      */
     void relu_f32_range_avx512(float32_t*, const float32_t*, size_t, size_t);
     /**
      * Computes out[i] = in[i] < 0 ? 0 : in[i] over [begin, end). max(zero, x) keeps -0.0 and propagates NaN,
      * matching the scalar kernels.
-     * @brief AVX512F range relu (fp64).
+     * @brief AVX512F range relu (FP64).
      */
     void relu_f64_range_avx512(float64_t*, const float64_t*, size_t, size_t);
 }

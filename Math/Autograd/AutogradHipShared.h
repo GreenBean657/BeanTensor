@@ -3,13 +3,9 @@
  * @author GreenBean
  * @brief HIP shared helpers for the split autograd GPU backends (grad_acc,
  * relu_g, bias_add_g, softmax_ce_g, transpose_last2): block sizing,
- * grid-stride launcher, BF16 narrowing, int4x2 nibble helpers.
- * Divergent twin of Math/Autograd/AutogradCudaShared.h — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing,
- * same NaN handling, same wrap integer adds.
- * @version 0.1
- * @date 2026-10-20
+ * grid-stride launcher, BF16 narrowing, INT4x2 nibble helpers.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -61,12 +57,12 @@ namespace BeanTensor::Tensors::detail::autograd_gpu {
         return __float2bfloat16(f); // RNE (CUDA parity: __float2bfloat16_rn)
     }
 
-    // --------------------------- int4x2 helpers ---------------------------
+    // --------------------------- INT4x2 helpers ---------------------------
 
     /**
      * Low 4 bits, sign-extended from bit 3.
-     * @brief Sign-extended low nibble of a packed int4 pair.
-     * @param v Packed int4 pair.
+     * @brief Sign-extended low nibble of a packed INT4 pair.
+     * @param v Packed INT4 pair.
      * @return Low nibble in [-8, 7].
      */
     __device__ __forceinline__ int32_t dev_int4_lo(const int4x2_t v) {
@@ -76,8 +72,8 @@ namespace BeanTensor::Tensors::detail::autograd_gpu {
 
     /**
      * High 4 bits, sign-extended from bit 3.
-     * @brief Sign-extended high nibble of a packed int4 pair.
-     * @param v Packed int4 pair.
+     * @brief Sign-extended high nibble of a packed INT4 pair.
+     * @param v Packed INT4 pair.
      * @return High nibble in [-8, 7].
      */
     __device__ __forceinline__ int32_t dev_int4_hi(const int4x2_t v) {
@@ -87,10 +83,10 @@ namespace BeanTensor::Tensors::detail::autograd_gpu {
 
     /**
      * Only the low 4 bits of each input survive, so out-of-range sums wrap.
-     * @brief Pack two signed values into an int4 pair (modular, low 4 bits each).
+     * @brief Pack two signed values into an INT4 pair (modular, low 4 bits each).
      * @param lo Value for the low nibble.
      * @param hi Value for the high nibble.
-     * @return Packed int4 pair.
+     * @return Packed INT4 pair.
      */
     __device__ __forceinline__ int4x2_t dev_pack_int4(const int32_t lo, const int32_t hi) {
         return static_cast<int4x2_t>(static_cast<uint8_t>((lo & 0xF) | ((hi & 0xF) << 4)));

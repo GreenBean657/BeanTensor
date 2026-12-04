@@ -1,11 +1,12 @@
 /**
  * @file SumCPU.cpp
  * @author GreenBean
- * @brief CPU backend for sum. Hosts the Tensor::sum method definition
- * (mirrors how Tensor::matmul lives in MatmulCPU.cpp), wiring the SumG
- * backward node onto the output.
- * @version 0.6
- * @date 2026-11-18
+ * @brief CPU backend for the sum op.
+ * @internal
+ * Hosts the Tensor::sum method definition, wiring the SumG backward node onto the output.
+ * @endinternal
+ * @version 0.6.1
+ * @date 2026-12-03
  */
 #include <cstdint>
 #include <future>
@@ -28,7 +29,7 @@ namespace BeanTensor::Tensors::detail {
     namespace {
         /**
          * Sequential order; the AVX kernels use a tree order, so float sums are not bit-identical across dispatch tiers.
-         * @brief Scalar range sum (fp32/fp64).
+         * @brief Scalar range sum (FP32/FP64).
          * @param data Input elements.
          * @param begin First element summed.
          * @param end One past the last element summed.
@@ -44,7 +45,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Scalar range sum (fp16/bf16, fp32 accumulate).
+         * @brief Scalar range sum (FP16/BF16, FP32 accumulate).
          * @param data Input elements.
          * @param begin First element summed.
          * @param end One past the last element summed.
@@ -60,8 +61,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Lanes accumulate independently in fp32.
-         * @brief Scalar range sum (fp16x2/bf16x2, per-lane fp32 accumulate).
+         * Lanes accumulate independently in FP32.
+         * @brief Scalar range sum (FP16x2/BF16x2, per-lane FP32 accumulate).
          * @param data Input elements.
          * @param begin First element summed.
          * @param end One past the last element summed.
@@ -83,7 +84,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Each value's unsigned twin accumulates in a 64-bit modular accumulator. Modular addition is associative and
          * commutative, so every backend/chunking agrees bit-for-bit; narrowing truncates (wrap).
-         * @brief Scalar range sum (all integer dtypes, uint64 wrap accumulate).
+         * @brief Scalar range sum (all integer dtypes, UINT64 wrap accumulate).
          * @param data Input elements.
          * @param begin First element summed.
          * @param end One past the last element summed.
@@ -99,9 +100,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Per-lane uint64 modular accumulate of the raw nibbles. A nibble IS its two's-complement residue,
+         * Per-lane UINT64 modular accumulate of the raw nibbles. A nibble IS its two's-complement residue,
          * so mod-16 results match a signed wrap sum; narrowing keeps each lane mod 16.
-         * @brief Scalar range sum (int4x2, per-lane modular accumulate).
+         * @brief Scalar range sum (INT4x2, per-lane modular accumulate).
          * @param data Input elements.
          * @param begin First element summed.
          * @param end One past the last element summed.
@@ -218,7 +219,6 @@ namespace BeanTensor::Tensors::detail {
             case DType::Int32: case DType::UInt32: case DType::Int64: case DType::UInt64: {
                 std::vector partials(IncludedCPUFeatures().threads, uint64_t{0});
                 /**
-                 * Runs sum_range_int<T> over every chunk and drains the futures.
                  * @brief Threaded integer sum for one concrete element type.
                  * @param data Base pointer, offset already applied.
                  * @note Lambda subcall. Self-execution prohibited.

@@ -1,11 +1,9 @@
 /**
  * @file SgdUpdateAVX2.cpp
  * @author GreenBean
- * @brief AVX2+FMA kernels for sgd_update (fp32/fp64).
- * Compiled with -mavx2 -mfma -mf16c; execution is gated at runtime via
- * sgd_update_avx2_available().
- * @version 0.1
- * @date 2026-10-20
+ * @brief AVX2+FMA kernels for sgd_update (FP32/FP64).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <immintrin.h>
@@ -16,9 +14,8 @@
 namespace BeanTensor::Math::Optimization {
 
     /**
-     * Cached runtime variable - Gates AVX2+FMA sgd_update kernels on CPU support.
-     * @brief AVX2 && FMA verification, for sgd_update kernels.
-     * @return T/F - AVX2 && FMA is supported by the CPU.
+     * @brief AVX2 and FMA verification for the sgd_update kernels.
+     * @return True when AVX2 and FMA are supported by the CPU.
      */
     bool sgd_update_avx2_available() {
         const auto& f = IncludedCPUFeatures();
@@ -28,7 +25,6 @@ namespace BeanTensor::Math::Optimization {
     /**
      * In-place SGD step over [begin, end): w[i] = fma(neg_lr, g[i], w[i]), 8 lanes per iteration.
      * Remainder lanes fall back to scalar fmaf.
-     * @note Computes w[i] += neg_lr * g[i]. Fused multiply-add, single rounding.
      * @brief AVX2+FMA in-place SGD range kernel (FP32).
      * @param w Weights, updated in place.
      * @param g Gradients, read only.
@@ -52,7 +48,6 @@ namespace BeanTensor::Math::Optimization {
     /**
      * In-place SGD step over [begin, end): w[i] = fma(neg_lr, g[i], w[i]), 4 lanes per iteration.
      * Remainder lanes fall back to scalar fma.
-     * @note Computes w[i] += neg_lr * g[i]. Fused multiply-add, single rounding.
      * @brief AVX2+FMA in-place SGD range kernel (FP64).
      * @param w Weights, updated in place.
      * @param g Gradients, read only.

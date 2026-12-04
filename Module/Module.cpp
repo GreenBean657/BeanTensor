@@ -1,14 +1,10 @@
 /**
  * @file Module.cpp
  * @author GreenBean
- * @brief Implementation of the Module base class registry (named parameters
- * and named child modules), named/manual-gradient parameter access,
- * subtree-wide zero_grad/adam_step, the ostream tree printer, and the
- * mse_loss forwarder to BeanTensor::Loss::mse, the softmax_cross_entropy
- * forwarder to Tensor::softmax_ce, and the subtree-wide gradient-dtype
- * setter (validate-all-then-apply) with its per-parameter getter.
- * @version 0.7
- * @date 2026-11-14
+ * @brief Implementation of the Module base class registry and its tree-wide
+ * training helpers.
+ * @version 0.7.1
+ * @date 2026-12-03
  */
 #include "Module/Module.h"
 

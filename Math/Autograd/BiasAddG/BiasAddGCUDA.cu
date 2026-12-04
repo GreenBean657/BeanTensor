@@ -3,12 +3,8 @@
  * @author GreenBean
  * @brief CUDA backend for the bias_add_g op (bias_add backward, dbias = column
  * sum of dy).
- * Divergent twin of Math/Autograd/BiasAddG/BiasAddGHIP.cpp — the two backends
- * are written separately per project rule (no HIP-only unification), but must
- * stay behaviorally identical: same fp32/fp64 compute widths, same RNE
- * narrowing, same wrap integer adds.
- * @version 0.1
- * @date 2026-10-20
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <cstdint>
@@ -39,7 +35,7 @@ namespace BeanTensor::Tensors::detail {
         constexpr size_t BT_GPU_COLSUM_ROWS_PER_CHUNK = 32;
 
         /**
-         * Packed dtypes expose their two lanes as consecutive effective columns; int4x2 its two
+         * Packed dtypes expose their two lanes as consecutive effective columns; INT4x2 its two
          * nibbles; integers reinterpret into the unsigned twin (wrap add).
          * @brief Widen dy[r, c_eff] to the column-sum accumulator.
          * @param dy Gradient data, rows x cols storage elements.
@@ -107,7 +103,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Stage 2: one thread per storage column merges the chunk partials in
          * chunk order and narrows into dbias: floats in the accumulator width
-         * (halfs RNE), packed per lane, integers wrap, int4x2 wraps per nibble.
+         * (halfs RNE), packed per lane, integers wrap, INT4x2 wraps per nibble.
          * Launched as grid_for(cols) blocks of BT_GPU_THREADS threads, grid-stride.
          * @brief bias_add_g merge/store kernel (all dtypes).
          * @param partials Partial sums from the column-sum kernel, chunks x cols_eff.
@@ -185,8 +181,8 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * Column sum of dy over all leading dimensions (cols = last dim, rows = numel / cols).
-     * Accumulators: fp32 for fp16/bf16 (scalar and packed), native width for fp32/fp64,
-     * the unsigned twin (wrap) for integers, int32 per nibble for int4x2. Queues the
+     * Accumulators: FP32 for FP16/BF16 (scalar and packed), native width for FP32/FP64,
+     * the unsigned twin (wrap) for integers, INT32 per nibble for INT4x2. Queues the
      * launch on the CPU thread pool (High priority) and returns; the shared future is
      * given to both tensors, and errors surface at sync().
      * @brief GPU bias_add backward dbias = sum over rows of dy (all dtypes).

@@ -1,12 +1,12 @@
 /**
  * @file MaxPool2dAVX512.cpp
  * @author GreenBean
- * @brief AVX512-compiled scalar window kernels for MaxPool2d fp32/fp64 forward.
- * The op's 2D window access pattern does not vectorize simply, so this TU
- * provides the same scalar loop as the generic CPU path but compiled with AVX512
- * flags for ABI consistency.
- * @version 0.1
- * @date 2026-10-28
+ * @brief AVX512 scalar window kernels for MaxPool2d FP32/FP64 forward.
+ * The 2D window access pattern does not vectorize simply, so this translation
+ * unit provides the same scalar loop as the generic CPU path for ABI
+ * consistency.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cstddef>
 #include <cstdint>

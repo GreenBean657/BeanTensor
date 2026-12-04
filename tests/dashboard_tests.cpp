@@ -1,24 +1,23 @@
 /**
  * @file dashboard_tests.cpp
  * @author GreenBean
- * @brief Tests for the TTY-gated training dashboard (Helpers/Dashboard),
- * renderer v2: the framed, persistent, region-redraw layout. Covers the inert
- * non-TTY path (no thread, no output, reports are no-ops), framed frame
- * composition (box-drawing borders, compact last/mean readout, batches per
- * second, sparkline, epoch line, pool worker status tags) via substring
- * checks AND a small ANSI screen model (cursor-up region redraw interpreted
- * into a line grid): the Training box must render above the Pool box with
- * both non-overlapping, the final frame must PERSIST after stop() with the
- * epoch history printed below it, the default refresh is 2 Hz, and a
+ * @brief Tests for the TTY-gated training dashboard (Helpers/Dashboard).
+ *
+ * Covers the inert non-TTY path (no thread, no output, reports are no-ops),
+ * framed frame composition (box-drawing borders, compact last/mean readout,
+ * batches per second, sparkline, epoch line, pool worker status tags) via
+ * substring checks and a small ANSI screen model (cursor-up region redraw
+ * interpreted into a line grid): the Training box must render above the Pool
+ * box with both non-overlapping, the final frame must persist after stop()
+ * with the epoch history printed below it, the default refresh is 2 Hz, and a
  * too-small terminal yields exactly one notice line, no frames, and the
  * deferred summary at stop. Also: bounded loss ring, non-finite loss cells
  * ('?' placeholders, never a floating-to-integral conversion), stop()
  * idempotency, destruction without stop(), and a concurrent
- * feed/render/pool-load smoke. No float equality anywhere
- * (-Werror=float-equal); no alt-screen escapes may appear anywhere in v2
- * output.
- * @version 0.3
- * @date 2026-11-19
+ * feed/render/pool-load smoke. Assertions never compare floats for equality,
+ * and no alt-screen escapes appear in the output.
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include <atomic>
 #include <chrono>

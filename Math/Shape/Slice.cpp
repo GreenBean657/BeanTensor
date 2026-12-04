@@ -1,12 +1,15 @@
 /**
  * @file Slice.cpp
  * @author GreenBean
- * @brief Tensor::slice / Tensor::split: strided same-buffer views over
- * per-dimension [start, end) ranges. When the source requires grad each view
- * joins the graph with a slice_g node whose ranges ride in the node's owned
- * NodeMeta — split's chunks therefore reuse the slice backward verbatim.
- * @version 0.2
- * @date 2026-11-14
+ * @brief Strided same-buffer views over per-dimension [start, end) ranges
+ * (Tensor::slice / Tensor::split).
+ * @internal
+ * When the source requires grad each view joins the graph with a slice_g node
+ * whose ranges ride in the node's owned NodeMeta, so split's chunks reuse the
+ * slice backward verbatim.
+ * @endinternal
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include <string>
 #include <utility>
@@ -17,18 +20,20 @@
 namespace BeanTensor::Tensors {
 
     /**
-     * Metadata-only (like reshape): the result is a view over this tensor's
-     * buffer with bumped offset and inherited strides, so slicing a
-     * non-leading dimension yields a non-contiguous view (ops requiring
-     * contiguous operands reject it with NotImplemented, matching the rest of
-     * the framework). Works identically on CPU and GPU — no data moves.
-     * Autograd: when this tensor requires grad the view joins the graph with a
-     * slice_g node; the recorded ranges live in the node's owned NodeMeta.
      * @brief View into per-dimension [start, end) ranges of this tensor.
+     * The result is a view over this tensor's buffer with bumped offset and
+     * inherited strides, so slicing a non-leading dimension yields a
+     * non-contiguous view (ops requiring contiguous operands reject it with
+     * NotImplemented, matching the rest of the framework). Works identically
+     * on CPU and GPU; no data moves.
      * @param ranges One [start, end) range per dimension (rank must match).
      * @return View tensor sharing this tensor's buffer.
      * @throws ErrorHandling::MismatchedShapes Range count differs from the rank.
      * @throws ErrorHandling::IndexOutOfRange start > end or end > shape[d].
+     * @internal
+     * When this tensor requires grad the view joins the graph with a slice_g
+     * node; the recorded ranges live in the node's owned NodeMeta.
+     * @endinternal
      */
     Tensor Tensor::slice(const std::vector<std::pair<size_t, size_t>>& ranges) {
         sync();

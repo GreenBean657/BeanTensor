@@ -2,13 +2,14 @@
  * @file grad_scaler_tests.cpp
  * @author GreenBean
  * @brief GradScaler tests — framework-free assertion suite.
+ *
  * Covers: scale(enabled/disabled/static), unscale_and_check finite and
  * non-finite (NaN/Inf), dynamic growth/backoff, static mode, Adam step-counter
  * preservation on skipped steps, SGD param preservation on skipped steps,
- * fp16-storage underflow retention, mixed grad dtypes, exception safety, and
+ * FP16-storage underflow retention, mixed grad dtypes, exception safety, and
  * a real training step on CPU and CUDA.
- * @version 0.1
- * @date 2026-11-14
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

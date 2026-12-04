@@ -2,8 +2,8 @@
  * @file Gelu.h
  * @author GreenBean
  * @brief Parameter-free GELU layer: forward = Tensor::gelu on the input.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -14,14 +14,14 @@
 namespace BeanTensor::Modules {
 
     /**
-     * Elementwise GELU with no parameters.  Joins the computation graph
+     * Elementwise GELU with no parameters. Joins the computation graph
      * when its input requires grad.
      * @brief Parameter-free GELU layer.
      */
     class Gelu : public Module {
     public:
         /**
-         * @brief forward: Tensor::gelu of the input.
+         * @brief Forward: Tensor::gelu of the input.
          * @return gelu(x), same shape/dtype/device as the input.
          */
         [[nodiscard]] Tensors::Tensor forward(const Tensors::Tensor&) override;

@@ -4,8 +4,8 @@
  * @brief Shared scalar/packed lane helpers and the threaded elementwise launcher
  * used by the comparison ops (equal). Header-only: everything here is a
  * template or inline.
- * @version 0.2
- * @date 2026-10-25
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -26,9 +26,9 @@
 namespace BeanTensor::Tensors::detail::compare_shared {
     /**
      * Routes through the unaccel conversion pathway; conversion flags are not tracked.
-     * @brief Widen one fp16/bf16 lane to fp32.
+     * @brief FP16/BF16 -> FP32 lane widening.
      * @param v Half-precision lane.
-     * @return The lane value as fp32.
+     * @return The lane value as FP32.
      */
     template<typename H> requires (std::is_same_v<H, float16_t> || std::is_same_v<H, bfloat16_t>)
     [[nodiscard]] float32_t widen_lane(const H& v) {
@@ -76,7 +76,7 @@ namespace BeanTensor::Tensors::detail::compare_shared {
      * @brief Float equality key (IEEE == semantics, NaN excluded).
      * @param a Left key.
      * @param b Right key.
-     * @return T/F - the keys are equal.
+     * @return True when the keys are equal.
      */
     [[nodiscard]] inline bool float_eq(const float64_t a, const float64_t b) {
         return !(a < b) && !(b < a) && !bt_dev_std::isnan(a) && !bt_dev_std::isnan(b);

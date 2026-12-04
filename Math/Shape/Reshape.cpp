@@ -1,11 +1,13 @@
 /**
  * @file Reshape.cpp
  * @author GreenBean
- * @brief Metadata-only reshape: Tensor::reshape builds a same-buffer view and
- * wires the FlattenG node (dx = reshape(dy, x.shape())) when the source
+ * @brief Metadata-only reshape into a same-buffer view.
+ * @internal
+ * Wires the FlattenG node (dx = reshape(dy, x.shape())) when the source
  * requires grad.
- * @version 0.2
- * @date 2026-11-14
+ * @endinternal
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include <string>
 #include <vector>

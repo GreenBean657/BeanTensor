@@ -2,12 +2,9 @@
  * @file OptimizationCudaShared.h
  * @author GreenBean
  * @brief CUDA shared helpers for the split optimization GPU backend (sgd_update):
- * block sizing, grid-stride launcher, BF16 narrowing, int4x2 lane helpers.
- * Divergent twin of Math/Optimization/OptimizationHipShared.h — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing.
- * @version 0.1
- * @date 2026-10-22
+ * block sizing, grid-stride launcher, BF16 narrowing, INT4x2 lane helpers.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -46,7 +43,7 @@ namespace BeanTensor::Tensors::detail::optimization_gpu {
      * FP32-subnormal inputs flush to signed zero, everything else rounds RNE (mirrors the CPU unaccel pathway).
      * @brief FP32 -> BF16 narrowing with CPU-matching flush.
      * @param f FP32 value.
-     * @return The value narrowed to bf16.
+     * @return The value narrowed to BF16.
      */
     __device__ __forceinline__ bfloat16_t dev_narrow_bf16(const float32_t f) {
         if (
@@ -59,8 +56,8 @@ namespace BeanTensor::Tensors::detail::optimization_gpu {
     }
 
     /**
-     * @brief Signed low lane of an int4x2 byte (bits[3:0], sign-extended).
-     * @param v Packed int4x2 byte.
+     * @brief Signed low lane of an INT4x2 byte (bits[3:0], sign-extended).
+     * @param v Packed INT4x2 byte.
      * @return Lane value in [-8, 7].
      */
     __device__ __forceinline__ int8_t dev_i4_lo(const int4x2_t v) {
@@ -69,8 +66,8 @@ namespace BeanTensor::Tensors::detail::optimization_gpu {
     }
 
     /**
-     * @brief Signed high lane of an int4x2 byte (bits[7:4], sign-extended).
-     * @param v Packed int4x2 byte.
+     * @brief Signed high lane of an INT4x2 byte (bits[7:4], sign-extended).
+     * @param v Packed INT4x2 byte.
      * @return Lane value in [-8, 7].
      */
     __device__ __forceinline__ int8_t dev_i4_hi(const int4x2_t v) {
@@ -80,10 +77,10 @@ namespace BeanTensor::Tensors::detail::optimization_gpu {
 
     /**
      * Each lane keeps only its low 4 bits, so out-of-range values wrap mod 16.
-     * @brief Pack two signed lanes into an int4x2 byte.
+     * @brief Pack two signed lanes into an INT4x2 byte.
      * @param lo Low lane value.
      * @param hi High lane value.
-     * @return The packed int4x2 byte.
+     * @return The packed INT4x2 byte.
      */
     __device__ __forceinline__ int4x2_t dev_i4_pack(const int8_t lo, const int8_t hi) {
         const auto lo_bits = static_cast<uint8_t>(lo) & 0x0Fu;

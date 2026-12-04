@@ -2,10 +2,13 @@
  * @file ConvolutionShared.h
  * @author GreenBean
  * @brief Host-side and CPU shared kernels for im2col, col2im, NCHW<->{M,K}
- * scatter/gather, and rowsum. The loops are scalar (no SIMD) because these
- * ops are memory-bound data movement; threading comes from the launcher.
- * @version 0.1
- * @date 2026-10-28
+ * scatter/gather, and rowsum.
+ * @internal
+ * The loops are scalar (no SIMD) because these ops are memory-bound data
+ * movement; threading comes from the launcher.
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -287,9 +290,9 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * Dispatch col2im by dtype. Float kinds use native add; half kinds widen to
-     * fp32 and narrow RNE; integer kinds wrap. Packed and int4x2 are left as
+     * FP32 and narrow RNE; integer kinds wrap. Packed and INT4x2 are left as
      * NotImplemented for the backward path.
-     * @brief dtype-dispatching col2im host helper.
+     * @brief Col2im host helper dispatched by dtype.
      */
     inline void col2im_dispatch(const Tensor& col, const Tensor& dx, const Conv2dShape& s,
                                 const uint32_t stride, const uint32_t padding) {
@@ -408,7 +411,7 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * Dispatch NCHW bias add by dtype.
-     * @brief dtype-dispatching NCHW bias epilogue.
+     * @brief NCHW bias epilogue dispatched by dtype.
      */
     inline void bias_add_nchw_dispatch(const Tensor& bias, const Tensor& out) {
         const auto s = make_conv2d_shape(
@@ -467,7 +470,7 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * Dispatch rowsum over axis 0 by dtype.
-     * @brief dtype-dispatching rowsum host helper.
+     * @brief Rowsum host helper dispatched by dtype.
      */
     inline void rowsum_mk_dispatch(const Tensor& src, const Tensor& out) {
         const auto M = src.shape[0];

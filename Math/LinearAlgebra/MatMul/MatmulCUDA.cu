@@ -2,8 +2,8 @@
  * @file MatmulCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for matmul.
- * @version 0.2.0
- * @date 2026-11-30
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 
 #if defined(USE_CUDA)
@@ -84,35 +84,35 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Device-side lane extraction for the lane-plane deinterleave.
-         * @brief Low fp16 lane of a packed fp16x2 element.
-         * @param v Packed fp16x2 element.
+         * @brief Low FP16 lane of a packed FP16x2 element.
+         * @param v Packed FP16x2 element.
          * @return The lane value.
          */
         __device__ __forceinline__ float16_t dev_lane_lo(const float16x2_t& v) { return __low2half(v); }
         /**
          * Device-side lane extraction for the lane-plane deinterleave.
-         * @brief High fp16 lane of a packed fp16x2 element.
-         * @param v Packed fp16x2 element.
+         * @brief High FP16 lane of a packed FP16x2 element.
+         * @param v Packed FP16x2 element.
          * @return The lane value.
          */
         __device__ __forceinline__ float16_t dev_lane_hi(const float16x2_t& v) { return __high2half(v); }
         /**
          * Device-side lane extraction for the lane-plane deinterleave.
-         * @brief Low bf16 lane of a packed bfloat16x2 element.
+         * @brief Low BF16 lane of a packed bfloat16x2 element.
          * @param v Packed bfloat16x2 element.
          * @return The lane value.
          */
         __device__ __forceinline__ bfloat16_t dev_lane_lo(const bfloat16x2_t& v) { return __low2bfloat16(v); }
         /**
          * Device-side lane extraction for the lane-plane deinterleave.
-         * @brief High bf16 lane of a packed bfloat16x2 element.
+         * @brief High BF16 lane of a packed bfloat16x2 element.
          * @param v Packed bfloat16x2 element.
          * @return The lane value.
          */
         __device__ __forceinline__ bfloat16_t dev_lane_hi(const bfloat16x2_t& v) { return __high2bfloat16(v); }
         /**
          * Device-side lane packing for the lane-plane interleave.
-         * @brief Pack two fp16 lanes into one fp16x2 element.
+         * @brief Pack two FP16 lanes into one FP16x2 element.
          * @param lo Low lane.
          * @param hi High lane.
          * @return The packed element.
@@ -120,7 +120,7 @@ namespace BeanTensor::Tensors::detail {
         __device__ __forceinline__ float16x2_t dev_pack_lanes(const float16_t lo, const float16_t hi) { return __halves2half2(lo, hi); }
         /**
          * Device-side lane packing for the lane-plane interleave.
-         * @brief Pack two bf16 lanes into one bfloat16x2 element.
+         * @brief Pack two BF16 lanes into one bfloat16x2 element.
          * @param lo Low lane.
          * @param hi High lane.
          * @return The packed element.
@@ -307,7 +307,7 @@ namespace BeanTensor::Tensors::detail {
          * Deinterleave both operands into per-lane planes, run one strided-batched FP16/BF16 gemm_ex (FP32 compute)
          * with batchCount = 2*batch over the planes, then interleave the result lanes back into the packed output.
          * Scratch is worker-local malloc/free, never the tensor convert_buffer, whose swap semantics belong to convert_dtype.
-         * @brief Packed (fp16x2/bf16x2) strided-batched GEMM via lane planes.
+         * @brief Packed (FP16x2/BF16x2) strided-batched GEMM via lane planes.
          * @param a_data Row-major (batch x)m x k left operand (device).
          * @param b_data Row-major (batch x)k x n right operand (device).
          * @param c_data Row-major (batch x)m x n output (device).
@@ -401,7 +401,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Sign-extended lo nibble (bits [3:0]) of a packed int4x2 byte, as int8_t.
+         * @brief Sign-extended lo nibble (bits [3:0]) of a packed INT4x2 byte, as int8_t.
          * @param v The packed byte.
          * @return The sign-extended lo nibble in [-8, 7].
          */
@@ -410,7 +410,7 @@ namespace BeanTensor::Tensors::detail {
             return nib > 7 ? static_cast<int8_t>(nib - 16) : nib;
         }
         /**
-         * @brief Sign-extended hi nibble (bits [7:4]) of a packed int4x2 byte, as int8_t.
+         * @brief Sign-extended hi nibble (bits [7:4]) of a packed INT4x2 byte, as int8_t.
          * @param v The packed byte.
          * @return The sign-extended hi nibble in [-8, 7].
          */
@@ -423,7 +423,7 @@ namespace BeanTensor::Tensors::detail {
          * Per-lane modular arithmetic: two independent 4-bit lanes per element, each accumulated in uint32_t
          * and wrapped to the nibble on store. int4x2_t cannot ride gemm_int_fallback_kernel, as an enum class has no arithmetic operators.
          * One 16x16 C tile per block, batch from blockIdx.z.
-         * @brief Tiled shared-memory int4x2 GEMM (per-lane wrap semantics).
+         * @brief Tiled shared-memory INT4x2 GEMM (per-lane wrap semantics).
          * @param a Row-major (batch x)m x k left operand (device).
          * @param b Row-major (batch x)k x n right operand (device).
          * @param c Row-major (batch x)m x n output (device).
@@ -467,7 +467,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Same tiling and limits as launch_gemm_int_fallback.
-         * @brief Fallback int4x2 GEMM launcher.
+         * @brief Fallback INT4x2 GEMM launcher.
          * @param a_data Row-major (batch x)m x k left operand (device).
          * @param b_data Row-major (batch x)k x n right operand (device).
          * @param c_data Row-major (batch x)m x n output (device).
@@ -490,13 +490,13 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Every integer dtype rides the tiled fallback kernels: cuBLAS has no
-         * native signed-int8 path here — GemmStridedBatchedEx with CUDA_R_8I
-         * inputs under CUBLAS_COMPUTE_32I returns CUBLAS_STATUS_NOT_SUPPORTED
-         * on Ada (sm_89) — and the tiled kernel's wrapping uint32 accumulate
+         * native signed-INT8 path here — GemmStridedBatchedEx with CUDA_R_8I
+         * inputs under CUBLAS_COMPUTE_32I returns CUBLAS_STATUS_NOT_SUPPORTED —
+         * and the tiled kernel's wrapping UINT32 accumulate
          * is bit-identical to i32-compute-then-mod-2^8-narrow anyway.
          * @brief Dtype probe for the tiled integer fallback kernels.
          * @param dtype Dtype to probe.
-         * @return T/F - the dtype is served by the tiled fallback kernels.
+         * @return True when the dtype is served by the tiled fallback kernels.
          */
         __host__ bool dtype_uses_int_fallback(const DataTypes::DType dtype) {
             using DType = DataTypes::DType;
@@ -521,7 +521,7 @@ namespace BeanTensor::Tensors::detail {
          * and the integers use the tiled fallback kernel.
          * @brief Dtype support probe for the CUDA matmul path.
          * @param dtype Dtype to probe.
-         * @return T/F - a CUDA matmul path exists for the dtype.
+         * @return True when a CUDA matmul path exists for the dtype.
          */
         __host__ bool dtype_has_cublas_gemm(const DataTypes::DType dtype) {
             using DType = DataTypes::DType;

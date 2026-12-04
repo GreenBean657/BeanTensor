@@ -5,13 +5,9 @@
  * (bcast_sum_to_gpu): one thread per operand element enumerates the output
  * indices reducing into it (the device twin of the host for_each_preimage —
  * the two must stay behaviorally identical) and sums them in the dtype
- * family's contract width. Divergent twin of
- * Math/Autograd/ElementwiseG/ElementwiseGCUDA.cu — the two backends are
- * written separately per project rule (no HIP-only unification), but must
- * stay behaviorally identical: same fp32/fp64 compute widths, same CPU-unaccel
- * RNE narrowing twins, same wrap integer adds, same fixed reduction order.
- * @version 0.2
- * @date 2026-10-28
+ * family's contract width.
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -100,8 +96,8 @@ namespace BeanTensor::Tensors::detail {
          * Sums delta over the preimage of operand element j and stores the
          * result with the dtype family's contract: floats in the storage
          * width (fixed enumeration order — bit-identical to the CPU scalar
-         * path); fp16/bf16 in fp32, narrowed RNE once; packed dtypes per lane
-         * in fp32; integers wrap through the unsigned twin; int4x2 wraps per
+         * path); FP16/BF16 in FP32, narrowed RNE once; packed dtypes per lane
+         * in FP32; integers wrap through the unsigned twin; INT4x2 wraps per
          * nibble.
          * @brief Reduce delta into one operand element (device).
          * @param delta Out-shaped delta elements.
@@ -195,7 +191,7 @@ namespace BeanTensor::Tensors::detail {
      * future is given to both tensors, and errors surface at sync(). The
      * reduction plan is built on the host (same builder the CPU backend uses)
      * and passed to the kernel by value. One thread per operand element
-     * reproduces the CPU scalar path's fixed reduction order bit-exactly.
+     * follows the CPU scalar path's fixed reduction order bit-exactly.
      * @brief GPU broadcast gradient reduction (all dtypes).
      * @param delta Out-shaped delta tensor, contiguous.
      * @param op The broadcast operand (provides the target shape/strides).

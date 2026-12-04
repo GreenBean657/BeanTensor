@@ -2,13 +2,14 @@
  * @file cnn_tests.cpp
  * @author GreenBean
  * @brief CNN training-convergence tests - framework-free assertion suite.
+ *
  * Trains a small Conv2d/BatchNorm/MaxPool2d/Flatten/Linear network on
  * synthetic random data and asserts the loss decreases over the steps:
  * the spatial stack is exercised under a real optimizer, not just
  * forward/backward correctness. Data is generated, never read from disk,
  * so the test runs identically on every machine.
- * @version 0.1
- * @date 2026-11-06
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

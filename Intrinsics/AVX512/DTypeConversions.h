@@ -1,10 +1,13 @@
 /**
  * @file DTypeConversions.h
  * @author GreenBean
- * @brief AVX512 dtype conversion kernel declarations. Implementations gate NT stores on
- * pointer alignment + NtStoreMinBytes() and submit chunks CCD-locally when KeepWorkLocal() holds.
- * @version 0.2
- * @date 2026-10-24
+ * @brief AVX512 dtype conversion kernel declarations.
+ * @internal
+ * Implementations gate NT stores on pointer alignment plus NtStoreMinBytes() and submit
+ * chunks CCD-locally when KeepWorkLocal() holds.
+ * @endinternal
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 

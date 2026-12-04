@@ -1,9 +1,9 @@
 /**
  * @file Indexing.h
  * @author GreenBean
- * @brief Entry point for the indexing ops (index_select, gather, cat): cpu vs gpu.
- * @version 0.2
- * @date 2026-10-22
+ * @brief Entry point for the indexing ops (index_select, gather, cat): CPU vs GPU.
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 

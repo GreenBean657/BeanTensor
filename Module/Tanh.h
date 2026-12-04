@@ -2,8 +2,8 @@
  * @file Tanh.h
  * @author GreenBean
  * @brief Parameter-free tanh layer: forward = Tensor::tanh on the input.
- * @version 0.2
- * @date 2026-11-05
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -21,7 +21,7 @@ namespace BeanTensor::Modules {
     class Tanh : public Module {
     public:
         /**
-         * @brief forward: Tensor::tanh of the input.
+         * @brief Forward: Tensor::tanh of the input.
          * @return tanh(x), same shape/dtype/device as the input.
          */
         [[nodiscard]] Tensors::Tensor forward(const Tensors::Tensor&) override;

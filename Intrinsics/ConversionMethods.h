@@ -2,24 +2,24 @@
  * @file ConversionMethods.h
  * @author GreenBean
  * @brief Conversion clamp tolerance modes shared by every dtype conversion path.
- * @version 0.1
- * @date 2026-10-09
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 /**
- * Assign a ConversionClamp tolerance for conversions.
+ * Selects the clamp tolerance applied to conversions.
  */
 enum class ConversionClampMethod {
     /**
-     * Error on source-inf AND on finite overflow/underflow (and NaN)
+     * Error on source Inf and on finite overflow/underflow, including NaN.
      */
     STRICT,
     /**
-     * Error on finite overflow/underflow, and NaN. Do NOT error on source-inf.
+     * Error on finite overflow/underflow and NaN, but not on source Inf.
      */
     ALLOW_INF,
     /**
-     * Clamp every overflow/underflow, NaN stays NaN. Never error.
+     * Clamp every overflow/underflow and keep NaN as NaN, never erroring.
      */
     PERMISSIVE,
 

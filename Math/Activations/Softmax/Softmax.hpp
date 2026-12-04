@@ -1,9 +1,9 @@
 /**
  * @file Softmax.hpp
  * @author GreenBean
- * @brief CPU only build fall back for standalone softmax - throws and does nothing else.
- * @version 0.1
- * @date 2026-10-28
+ * @brief CPU-only build fallback for standalone softmax.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

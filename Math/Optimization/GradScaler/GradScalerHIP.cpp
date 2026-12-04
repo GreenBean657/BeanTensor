@@ -1,10 +1,10 @@
 /**
  * @file GradScalerHIP.cpp
  * @author GreenBean
- * @brief HIP/ROCm backend for GradScaler::unscale_tensor_: in-place scalar
- * division of float-kind gradients. Divergent twin of GradScalerCUDA.cu.
- * @version 0.1
- * @date 2026-11-14
+ * @brief HIP backend for GradScaler::unscale_tensor_: in-place scalar
+ * division of float-kind gradients.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstddef>
@@ -26,8 +26,8 @@ namespace BeanTensor::Optimization::detail {
     namespace {
         /**
          * In-place division by the inverse scale. Float kinds compute in their
-         * natural accumulator (fp32 for fp16/bf16/fp32 and per-lane for packed
-         * x2, fp64 for fp64) and narrow RNE on store, matching the CPU backend.
+         * natural accumulator (FP32 for FP16/BF16/FP32 and per-lane for packed
+         * x2, FP64 for FP64) and narrow RNE on store, matching the CPU backend.
          * @brief Elementwise divide-in-place kernel.
          * @param ptr Buffer to update in place.
          * @param inv_scale 1/scale in the storage-matching precision.
@@ -92,7 +92,6 @@ namespace BeanTensor::Optimization::detail {
          * Captures raw pointers by value; the future lands on grad so teardown
          * drains the kernel before freeing the buffer.
          * @brief Pool worker for the GPU divide-in-place.
-         * @note Lambda subcall. Self-execution prohibited.
          */
         const auto worker = [=] {
             using DType = DataTypes::DType;

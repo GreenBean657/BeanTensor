@@ -2,12 +2,8 @@
  * @file EqualHIP.cpp
  * @author GreenBean
  * @brief HIP/ROCm backend for elementwise equal.
- * Divergent twin of Math/Compare/Equal/EqualCUDA.cu — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same IEEE equality semantics (NaN never equal,
- * -0.0 equals 0.0), same per-lane packed compare.
- * @version 0.1.1
- * @date 2026-10-22
+ * @version 0.1.2
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -32,15 +28,15 @@ namespace BeanTensor::Tensors::detail {
          * @brief Float equality key (IEEE == semantics, NaN excluded).
          * @param a Left key.
          * @param b Right key.
-         * @return T/F - the keys are equal.
+         * @return True when the keys are equal.
          */
         __device__ __forceinline__ bool dev_float_eq(const float64_t a, const float64_t b) {
             return !(a < b) && !(b < a) && !isnan(a) && !isnan(b);
         }
 
         /**
-         * Elementwise equality into a UInt8 (0/1) mask: floats compare on widened fp64 keys,
-         * packed dtypes are equal when BOTH widened lanes are equal, int4x2 compares raw bytes,
+         * Elementwise equality into a UInt8 (0/1) mask: floats compare on widened FP64 keys,
+         * packed dtypes are equal when BOTH widened lanes are equal, INT4x2 compares raw bytes,
          * integers compare directly.
          * @brief Elementwise equal kernel (all dtypes).
          * @param a Left input tensor data, numel elements.

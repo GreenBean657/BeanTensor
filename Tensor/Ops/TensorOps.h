@@ -2,8 +2,8 @@
  * @file TensorOps.h
  * @author GreenBean
  * @brief GPU fill/random tensor op declarations (HIP/CUDA backends).
- * @version 0.1
- * @date 2026-10-14
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 #include <cstdint>
@@ -36,11 +36,11 @@ namespace BeanTensor::Tensors {
          */
         void set_amount_gpu(Tensor& t, float64_t amount);
         /**
-         * Fill a tensor with random values on the GPU.
+         * @brief Fill a tensor with uniformly distributed random values on the GPU.
          * @param t Tensor to fill with random values.
-         * @param min Min value to set.
-         * @param max Highest Value to set.
-         * @param seed Randomized Seed to use.
+         * @param min Lowest possible value.
+         * @param max Highest possible value.
+         * @param seed Seed to use.
          */
         void set_random_gpu(Tensor& t, float64_t min, float64_t max, std::int64_t seed);
 

@@ -1,12 +1,10 @@
 /**
  * @file CPUThreading.h
  * @author GreenBean
- * @brief CPU work-stealing thread pool with prioritised scheduling, CCD-restricted
- * task submission, a helping wait so in-worker waits stay deadlock-free, and
- * relaxed-atomics worker telemetry with a best-effort snapshot + formatter
- * for live worker views.
- * @version 0.6
- * @date 2026-11-06
+ * @brief Work-stealing CPU thread pool with prioritised scheduling, CCD-restricted
+ * task submission, deadlock-free in-worker waits, and live worker telemetry.
+ * @version 0.6.1
+ * @date 2026-12-03
  */
 #pragma once
 #include <atomic>
@@ -107,8 +105,7 @@ namespace BeanTensor::Threading {
 
     /**
      * Multiset order: higher priority first, then lower sequence first (FIFO
-     * within a priority level) — the same ordering the old priority_queue's
-     * operator< produced, so pop-begin() takes the best task and stealing
+     * within a priority level), so begin() takes the best task and stealing
      * from rbegin()-ward takes the victim's worst/newest tasks.
      * @brief Strict-weak ordering for a worker's task set.
      */
@@ -204,8 +201,7 @@ namespace BeanTensor::Threading {
     class ThreadPool {
         public:
         /**
-         * @brief BACKEND ONLY - DO NOT EXECUTE DIRECTLY, USE "GetCPUThreadPool()" INSTEAD.
-         * Construct thread pool.
+         * @brief Construct the thread pool. Backend only; use GetCPUThreadPool() instead.
          * @param num_threads
          */
         explicit ThreadPool(const size_t num_threads)
@@ -249,7 +245,7 @@ namespace BeanTensor::Threading {
         /**
          * Shut down the pool. Tasks already queued are drained to completion
          * before workers exit; submit() after this point throws.
-         * @brief BACKEND ONLY - DO NOT EXECUTE DIRECTLY, USE "GetCPUThreadPool()" INSTEAD.
+         * @brief Shut down the thread pool. Backend only; use GetCPUThreadPool() instead.
          */
         ~ThreadPool() {
                 {
@@ -460,9 +456,11 @@ namespace BeanTensor::Threading {
 
         /**
          * Submit a task to the thread pool, receiving a waitable future to tell if its complete.
+         * @internal
          * Pushes to a worker chosen round-robin; the deque lock is released before
          * the sleep mutex is taken for the wake, so deque locks are never held
          * under the sleep mutex (lock order: sleep-mutex -> deque-mutex is forbidden).
+         * @endinternal
          * @brief Submit a task to the thread pool for execution. Returns a future for the task.
          * @tparam Function [=] Function - A callable function or lambda to execute.
          * @param executableFunction - The function to execute in the thread pool.
@@ -830,9 +828,12 @@ namespace BeanTensor::Threading {
         }
 
     /**
-     * BeanTensor global CPU Thread Pool. Function-local static so
-     * IncludedCPUFeatures() is guaranteed initialized before the pool spawns
-     * threads, and threads are created on first use rather than program startup.
+     * BeanTensor global CPU thread pool; threads are created on first use
+     * rather than at program startup.
+     * @internal
+     * Function-local static so IncludedCPUFeatures() is guaranteed initialized
+     * before the pool spawns threads.
+     * @endinternal
      * @brief Access the global thread pool for CPU tasks.
      */
     inline ThreadPool& GetCPUThreadPool() {

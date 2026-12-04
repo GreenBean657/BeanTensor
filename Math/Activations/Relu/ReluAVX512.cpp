@@ -1,11 +1,9 @@
 /**
  * @file ReluAVX512.cpp
  * @author GreenBean
- * @brief AVX512F kernels for relu (fp32/fp64).
- * Compiled with -mavx512f -mavx512dq -mf16c; execution is gated at runtime via
- * relu_avx512_available().
- * @version 0.1
- * @date 2026-10-20
+ * @brief AVX512F kernels for relu (FP32/FP64).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <immintrin.h>
 
@@ -16,8 +14,8 @@ namespace BeanTensor::Math::Activations {
 
     /**
      * Cached through IncludedCPUFeatures(); callers gate every AVX512 kernel on this.
-     * @brief AVX512F verification, for relu kernels.
-     * @return T/F - AVX512F is supported by the CPU.
+     * @brief Runtime probe: are the AVX512F relu kernels safe to execute?
+     * @return True when the CPU supports AVX512F.
      */
     bool relu_avx512_available() {
         return IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512F);
@@ -25,7 +23,7 @@ namespace BeanTensor::Math::Activations {
 
     /**
      * Computes out[i] = in[i] < 0 ? 0 : in[i], 16 lanes per step. The tail runs under a lane mask. NaN propagates and -0.0 survives, matching the scalar kernel.
-     * @brief AVX512F range relu (fp32).
+     * @brief AVX512F range relu (FP32).
      * @param out Output buffer.
      * @param in Input buffer.
      * @param begin First element computed.
@@ -47,7 +45,7 @@ namespace BeanTensor::Math::Activations {
 
     /**
      * Computes out[i] = in[i] < 0 ? 0 : in[i], 8 lanes per step. The tail runs under a lane mask. NaN propagates and -0.0 survives, matching the scalar kernel.
-     * @brief AVX512F range relu (fp64).
+     * @brief AVX512F range relu (FP64).
      * @param out Output buffer.
      * @param in Input buffer.
      * @param begin First element computed.

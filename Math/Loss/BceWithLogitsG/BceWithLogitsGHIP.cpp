@@ -2,9 +2,8 @@
  * @file BceWithLogitsGHIP.cpp
  * @author GreenBean
  * @brief HIP/ROCm backend for the bce_with_logits_g op (stable sigmoid backward).
- * Divergent twin of Math/Loss/BceWithLogitsG/BceWithLogitsGCUDA.cu.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>

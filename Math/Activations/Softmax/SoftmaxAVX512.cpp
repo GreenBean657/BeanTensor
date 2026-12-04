@@ -2,11 +2,10 @@
  * @file SoftmaxAVX512.cpp
  * @author GreenBean
  * @brief AVX512F kernels for standalone rank-2 softmax.
- * Compiled with -mavx512f -mavx512dq -mf16c; execution is gated at runtime via
- * softmax_avx512_available(). The current implementation preserves the 1e-5
- * accuracy contract by using scalar std::exp per element.
- * @version 0.1
- * @date 2026-10-28
+ * The current implementation preserves the 1e-5 accuracy contract by using
+ * scalar std::exp per element.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>

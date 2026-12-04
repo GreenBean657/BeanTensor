@@ -3,8 +3,8 @@
  * @author GreenBean
  * @brief Entry point for bce_with_logits backward (cpu vs gpu):
  * dlogits = (σ(x) - y) * dloss / N, using the stable sigmoid branch.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -25,7 +25,7 @@ namespace BeanTensor::Tensors {
         void bce_with_logits_g_gpu(const Tensor&, const Tensor&, const Tensor&, const Tensor&);
 
         /**
-         * @brief Backward trampoline for bce_with_logits; matches Node::_backward_fn's signature.
+         * @brief Node entry point for bce_with_logits; matches Node::_backward_fn's signature.
          */
         void bce_with_logits_g_node(Node*, const Tensor*, Tensor**, size_t, DataTypes::DType);
         /**

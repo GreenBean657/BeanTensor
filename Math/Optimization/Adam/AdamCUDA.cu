@@ -2,11 +2,8 @@
  * @file AdamCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for the adam_update op.
- * Divergent twin of Math/Optimization/Adam/AdamHIP.cpp — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing.
- * @version 0.2
- * @date 2026-10-26
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <cstdint>
@@ -28,8 +25,8 @@ namespace BeanTensor::Tensors::detail {
         /**
          * m = fma(b1, m, (1-b1)*g); v = fma(b2, v, (1-b2)*g*g);
          * w = fma(-lr, (m/bc1) / (sqrt(v/bc2) + eps), w). Float kinds compute
-         * in their natural accumulator (fp32 for fp16/bf16/fp32 and per-lane
-         * for packed x2, fp64 for fp64) and narrow RNE on store, exactly
+         * in their natural accumulator (FP32 for FP16/BF16/FP32 and per-lane
+         * for packed x2, FP64 for FP64) and narrow RNE on store, exactly
          * matching the CPU kernels' std::fma/std::sqrt widths.
          * @brief Elementwise Adam kernel (float kinds).
          * @param w Weights, updated in place.
@@ -196,7 +193,6 @@ namespace BeanTensor::Tensors::detail {
          * Raw pointers are captured by value: the future lands on the tensors, so buffer teardown
          * always drains this worker first. Dispatches on dtype to the typed host launcher.
          * @brief Pool worker for the GPU Adam step.
-         * @note Lambda subcall. Self-execution prohibited.
          */
         const auto worker = [=] {
             using DType = DataTypes::DType;

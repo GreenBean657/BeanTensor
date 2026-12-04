@@ -2,11 +2,12 @@
  * @file DropoutCPU.cpp
  * @brief CPU backend for inverted dropout mask construction, plus the public
  * train_mask dispatcher (routes on device to train_mask_cpu / train_mask_gpu).
+ * @internal
  * Builds a same-shape scratch tensor, fills it with Tensor::random in [0, 1),
- * then applies the threshold-scale kernel `out = (rand >= p) ? 1/(1-p) : 0`
- * composed from existing compare/select/multiply lane primitives.
- * @version 0.2
- * @date 2026-10-29
+ * then applies the threshold-scale kernel `out = (rand >= p) ? 1/(1-p) : 0`.
+ * @endinternal
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

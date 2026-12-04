@@ -3,8 +3,8 @@
  * @author GreenBean
  * @brief Entry point for mse backward (cpu vs gpu):
  * dpred = 2 * (pred - target) / numel * dloss.
- * @version 0.2
- * @date 2026-10-23
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -25,7 +25,7 @@ namespace BeanTensor::Tensors {
         void mse_g_gpu(const Tensor&, const Tensor&, const Tensor&, const Tensor&);
 
         /**
-         * @brief Backward trampoline for mse; matches Node::_backward_fn's
+         * @brief Node entry point for mse; matches Node::_backward_fn's
          * signature. The leading Node* is the owning node; the trailing DType is the
          * calling backward()'s assigned grad dtype.
          */

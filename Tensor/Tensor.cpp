@@ -1,9 +1,9 @@
 /**
  * @file Tensor.cpp
  * @author GreenBean
- * @brief Tensor definitions: allocation, fills (incl. pool-chunked set_zero), dtype guards, conversion, transfer, printing and cloning.
- * @version 0.7
- * @date 2026-11-18
+ * @brief Tensor definitions: allocation, fills, dtype guards, conversion, transfer, printing, and cloning.
+ * @version 0.7.1
+ * @date 2026-12-03
  */
 #include "Tensor.h"
 
@@ -40,7 +40,7 @@ namespace BeanTensor::Tensors::detail {
      * @param ndim The number of dimensions.
      * @param base Element offset of the current sub-array (view offset included).
      * @param depth The current depth.
-     * @throws std::runtime_error stack overflow per BT_RECURSIVE_MAX_DEPTH.
+     * @throws std::runtime_error Depth exceeds BT_RECURSIVE_MAX_DEPTH.
      */
     template<typename T>
     static void print_recursive (
@@ -95,11 +95,12 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * TODO - Write documentation.
-     * @tparam T
-     * @param data
-     * @param numel
-     * @param exec
+     * @brief Fill a buffer with the fixed value 1, converted per dtype.
+     * Large fills chunk across the thread pool and queue their futures on exec.
+     * @tparam T Element dtype of the buffer.
+     * @param data Destination buffer.
+     * @param numel Number of elements to fill.
+     * @param exec Tensor that receives the chunk futures.
      */
     template<typename T>
     static void fill_fixed_impli(void* data, const size_t numel, const Tensor& exec) {
@@ -120,7 +121,7 @@ namespace BeanTensor::Tensors::detail {
                     const auto one = Intrinsics::detail::bit_cast_memcpy<uint16_t>(Intrinsics::detail::unaccel_fp32_to_bf16_untracked(1.0f));
                     ptr[i] = Intrinsics::detail::bit_cast_memcpy<bfloat16x2_t>(static_cast<uint32_t>(one) | (static_cast<uint32_t>(one) << 16));
                 } else if constexpr (std::is_same_v<T, int4x2_t>) {
-                    // Both signed nibbles = 1 (matches the GPU set_amount int4x2 fill).
+                    // Both signed nibbles = 1 (matches the GPU set_amount INT4x2 fill).
                     ptr[i] = Intrinsics::detail::bit_cast_memcpy<int4x2_t>(uint8_t{0x11});
                 } else {
                     ptr[i] = static_cast<T>(1);
@@ -158,14 +159,16 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * TODO - Write documentation.
-     * @tparam T
-     * @param data
-     * @param numel
-     * @param seed
-     * @param min
-     * @param max
-     * @param exec
+     * @brief Fill a buffer with uniformly distributed random values in [min, max], converted per dtype.
+     * Large fills chunk across the thread pool and queue their futures on exec.
+     * @tparam T Element dtype of the buffer.
+     * @param data Destination buffer.
+     * @param numel Number of elements to fill.
+     * @param seed Seed for the random generator; chunk seeds derive from it.
+     * @param min Lowest possible value.
+     * @param max Highest possible value.
+     * @param exec Tensor that receives the chunk futures.
+     * @throws std::invalid_argument [min, max] lies outside the dtype's representable range.
      */
     template<typename T>
     static void fill_random_impl(void* data, const size_t numel, const size_t seed, const float64_t min, const float64_t max, const Tensor& exec) {
@@ -394,10 +397,10 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * Clone this tensor. Autograd state is NOT copied: the clone keeps
+     * Clone this tensor. Autograd state is not copied: the clone keeps
      * requires_grad but gets no grad, node, or parents (it is a fresh leaf).
-     * @param hard_copy
-     * @return
+     * @param hard_copy Deep-copy the buffer (true) or share it as a view (false).
+     * @return The cloned tensor.
      */
     Tensor Tensor::clone(const bool hard_copy) {
 
@@ -654,9 +657,10 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * TODO - Write documentation.
-     * @param new_dtype
-     * @param method
+     * Convert this tensor's data to a new dtype in place. See Tensor.h for the
+     * full async/clamp contract.
+     * @param new_dtype New DType of this tensor.
+     * @param method Clamp tolerance for unsafe conversions.
      */
     void Tensor::convert_dtype(const DataTypes::DType& new_dtype, const ConversionClampMethod method) {
         // sync() BEFORE the dtype check: a previously queued conversion's
@@ -676,7 +680,7 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * TODO - Write documentation.
+     * @brief Recompute the contiguous strides from shape and ndim.
      */
     void Tensor::compute_strides() {
         sync();
@@ -687,8 +691,10 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * TODO - Write documentation.
-     * @return
+     * @brief String form of this tensor's contents.
+     * GPU tensors are staged to host memory first, view offsets and strides included.
+     * @return The elements, formatted per dimension.
+     * @throws ErrorHandling::NotImplemented Unsupported dtype.
      */
     std::string Tensor::contents_to_string() const {
         sync();
@@ -768,7 +774,8 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * TODO - Write documentation.
+     * @brief Free the convert scratch buffer.
+     * @note Does not free CPU/GPU data.
      */
     void Tensor::kill_buffer() {
         if (this->device == Device::CPU) {
@@ -797,7 +804,7 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * TODO - Write documentation.
+     * @brief Free the CPU data buffer when this tensor owns it.
      */
     void Tensor::kill_cpu_data() {
         if (this->device != Device::CPU) return;
@@ -810,7 +817,7 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * TODO - Write documentation.
+     * @brief Free the GPU data buffer when this tensor owns it.
      */
     void Tensor::kill_gpu_data() {
         if (this->device != Device::GPU) return;
@@ -965,9 +972,10 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * TODO - Write documentation.
-     * @param idx
-     * @return
+     * @brief Compute the flat element offset (view offset included) for a multidimensional index.
+     * @param idx One index per dimension; must match ndim exactly.
+     * @return Element offset into the data buffer.
+     * @throws ErrorHandling::IndexOutOfRange The rank or an index is out of bounds.
      */
     size_t Tensor::checked_element_offset(const std::initializer_list<size_t> idx) const {
         sync();
@@ -1001,10 +1009,10 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * TODO - Write documentation.
-     * @param elem_offset
-     * @param dst
-     * @param bytes
+     * @brief Copy element bytes out to host memory.
+     * @param elem_offset Element offset into this tensor.
+     * @param dst Destination buffer of at least bytes.
+     * @param bytes Number of bytes to copy.
      */
     void Tensor::read_element(const size_t elem_offset, void* dst, const size_t bytes) const {
         this->check_element_span(elem_offset, bytes);
@@ -1027,10 +1035,10 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * TODO - Write documentation.
-     * @param elem_offset
-     * @param src
-     * @param bytes
+     * @brief Copy element bytes in from host memory.
+     * @param elem_offset Element offset into this tensor.
+     * @param src Source buffer of at least bytes.
+     * @param bytes Number of bytes to copy.
      */
     void Tensor::write_element(const size_t elem_offset, const void* src, const size_t bytes) {
         this->check_element_span(elem_offset, bytes);
@@ -1146,7 +1154,7 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * TODO - Write documentation.
+     * @brief Set every element of the tensor to one.
      */
     void Tensor::set_one() {
         sync();
@@ -1184,11 +1192,14 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * TODO - Write documentation.
-     * @param new_shape
-     * @param new_dtype
-     * @param new_device
-     * @param new_grad_status
+     * Set the properties of this tensor and allocate memory for it.
+     * @param new_shape Vector representing this tensor shape.
+     * @param new_dtype New DType of this tensor.
+     * @param new_device Device to launch this tensor on.
+     * @param new_grad_status Whether this tensor tracks gradients.
+     * @throws std::invalid_argument Rank is 0 or exceeds BT_TENSOR_MAX_DIMS.
+     * @throws ErrorHandling::OutOfMemory CPU allocation failed.
+     * @throws ErrorHandling::GPUTaskOnCPUBuild Tensor is set to a GPU device on CPU build.
      */
     void Tensor::set_tensor(const std::vector<size_t> &new_shape, const DataTypes::DType new_dtype, const Device new_device, const bool new_grad_status) {
         sync();
@@ -1236,7 +1247,7 @@ namespace BeanTensor::Tensors {
      * from inside a pool worker (never submit from a worker) or for small
      * buffers; larger buffers are chunked across the pool, CCD-routed exactly
      * like fill_fixed_impli, with every chunk future drained before returning.
-     * GPU path: unchanged (routed fill on the pool).
+     * GPU path: routed fill on the pool.
      * @brief Set every element of the tensor to zero.
      */
     void Tensor::set_zero() {
@@ -1289,8 +1300,8 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * TODO - Write documentation.
-     * @return
+     * @brief String form of this tensor's shape.
+     * @return The shape, e.g. {2, 3}.
      */
     std::string Tensor::shape_to_string() const {
         std::ostringstream os;

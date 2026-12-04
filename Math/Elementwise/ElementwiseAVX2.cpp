@@ -2,23 +2,22 @@
  * @file ElementwiseAVX2.cpp
  * @author GreenBean
  * @brief AVX2+F16C kernels for binary elementwise arithmetic.
- * Compiled with -mavx2 -mf16c; execution is gated at runtime via
- * elementwise_avx2_supported(). Every kernel throws
+ * Every kernel throws
  * ErrorHandling::CPUIllegalInstruction when the CPU lacks the feature, so a
  * direct call is a valid feature probe (tests rely on this).
  * Bit-exactness contract: kernel output equals the scalar applies in
  * ElementwiseCPU.cpp (apply_native/apply_half/apply_packed/apply_int) on every
- * input, including NaN/Inf/subnormal sentinels. fp16 narrows through the F16C
+ * input, including NaN/Inf/subnormal sentinels. FP16 narrows through the F16C
  * hardware converter with a vectorized replay of the scalar overflow clamp
  * (finite |x| > 65504 -> +/-65504, which hardware RNE would turn into Inf);
- * bf16 narrows through the integer RNE-bias trick with the scalar's NaN
- * quieting and fp32-subnormal flush-to-zero. Phase 2 adds the tensor-scalar
+ * BF16 narrows through the integer RNE-bias trick with the scalar's NaN
+ * quieting and FP32-subnormal flush-to-zero. Also provided: the tensor-scalar
  * splat kernels (scalar pre-narrowed by the caller, broadcast into a vector
- * register, same tail semantics) and the per-nibble Int4x2 wrap kernels
- * (unsigned-nibble byte-lane arithmetic masked to 4 bits reproduces the
+ * register, same tail semantics) and the per-nibble INT4x2 wrap kernels
+ * (unsigned-nibble byte-lane arithmetic masked to 4 bits matches the
  * scalar signed wrap bit-for-bit).
- * @version 0.3
- * @date 2026-10-23
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include <immintrin.h>
 
@@ -41,7 +40,7 @@ namespace BeanTensor::Math::Elementwise {
          * the quieted x wins, otherwise where y is NaN the quieted y wins. Explicit
          * selects, so the choice never depends on how the compiler orders the
          * instruction's operands. Non-NaN lanes keep r.
-         * @brief fp32 NaN-contract select.
+         * @brief FP32 NaN-contract select.
          */
         [[nodiscard]] __m256 f32_nan_select(const __m256 x, const __m256 y, const __m256 r) {
             const auto quiet = _mm256_castsi256_ps(_mm256_set1_epi32(0x00400000));
@@ -52,8 +51,8 @@ namespace BeanTensor::Math::Elementwise {
         }
 
         /**
-         * fp64 twin of f32_nan_select (quiet bit 51).
-         * @brief fp64 NaN-contract select.
+         * FP64 twin of f32_nan_select (quiet bit 51).
+         * @brief FP64 NaN-contract select.
          */
         [[nodiscard]] __m256d f64_nan_select(const __m256d x, const __m256d y, const __m256d r) {
             const auto quiet = _mm256_castsi256_pd(_mm256_set1_epi64x(static_cast<int64_t>(uint64_t{1} << 51)));
@@ -64,9 +63,9 @@ namespace BeanTensor::Math::Elementwise {
         }
 
         /**
-         * Compile-time map from the elementwise op selector to the fp32 vector instruction,
+         * Compile-time map from the elementwise op selector to the FP32 vector instruction,
          * under the fp_binop NaN contract.
-         * @brief fp32 vector op.
+         * @brief FP32 vector op.
          */
         template<ElementwiseOp Op>
         [[nodiscard]] __m256 f32_vec_op(const __m256 x, const __m256 y) {
@@ -82,9 +81,9 @@ namespace BeanTensor::Math::Elementwise {
         }
 
         /**
-         * Compile-time map from the elementwise op selector to the fp64 vector instruction,
+         * Compile-time map from the elementwise op selector to the FP64 vector instruction,
          * under the fp_binop NaN contract.
-         * @brief fp64 vector op.
+         * @brief FP64 vector op.
          */
         template<ElementwiseOp Op>
         [[nodiscard]] __m256d f64_vec_op(const __m256d x, const __m256d y) {
@@ -99,7 +98,7 @@ namespace BeanTensor::Math::Elementwise {
             }
         }
 
-        // --------------------------- fp16 narrow helpers ---------------------------
+        // --------------------------- FP16 narrow helpers ---------------------------
 
         /**
          * The scalar narrow (unaccel_fp32_to_fp16_untracked) clamps any finite |x| >
@@ -108,7 +107,7 @@ namespace BeanTensor::Math::Elementwise {
          * 65504 bit pattern BEFORE the hardware convert; NaN and Inf lanes pass through
          * untouched (the scalar handles them before its clamp branch, and the hardware
          * converter matches the scalar's NaN quieting/Inf output exactly).
-         * @brief Vectorized replay of the scalar fp16 overflow clamp.
+         * @brief Vectorized replay of the scalar FP16 overflow clamp.
          */
         [[nodiscard]] __m256 f16_clamp_finite_overflow(const __m256 r) {
             const auto abs = _mm256_and_ps(r, _mm256_castsi256_ps(_mm256_set1_epi32(0x7FFFFFFF)));
@@ -124,7 +123,7 @@ namespace BeanTensor::Math::Elementwise {
         /**
          * Hardware VCVTPS2PH with RNE + no exceptions, matching the scalar narrow
          * everywhere except the finite-overflow clamp applied beforehand.
-         * @brief Narrow 8 fp32 lanes to 8 fp16 lanes (bit pattern vector).
+         * @brief Narrow 8 FP32 lanes -> 8 FP16 lanes (bit pattern vector).
          */
         [[nodiscard]] __m128i f16_narrow8(const __m256 w) {
             return _mm256_cvtps_ph(f16_clamp_finite_overflow(w), _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
@@ -132,7 +131,7 @@ namespace BeanTensor::Math::Elementwise {
 
         /**
          * Scalar widen/apply/narrow tail lane — byte-for-byte the scalar apply_half.
-         * @brief Scalar fp16 lane op (one 16-bit lane by bit pattern).
+         * @brief Scalar FP16 lane op (one 16-bit lane by bit pattern).
          */
         template<ElementwiseOp Op>
         [[nodiscard]] uint16_t f16_tail_op(const uint16_t x, const uint16_t y) {
@@ -145,13 +144,13 @@ namespace BeanTensor::Math::Elementwise {
                 Intrinsics::detail::unaccel_fp32_to_fp16_untracked(w));
         }
 
-        // --------------------------- bf16 narrow helpers ---------------------------
+        // --------------------------- BF16 narrow helpers ---------------------------
 
         /**
          * Integer emulation of the scalar narrow (unaccel_fp32_to_bf16_untracked):
-         * NaN/Inf truncate with the NaN quiet bit set, fp32-subnormal/zero flushes
+         * NaN/Inf truncate with the NaN quiet bit set, FP32-subnormal/zero flushes
          * to sign-preserving zero, normals round-to-nearest-even via the bias trick.
-         * @brief Narrow 8 fp32 lanes to 8 bf16 lane results (low halves of 8 dwords).
+         * @brief Narrow 8 FP32 lanes -> 8 BF16 lane results (low halves of 8 dwords).
          */
         [[nodiscard]] __m256i bf16_narrow8_lo(const __m256 w) {
             const auto bits = _mm256_castps_si256(w);
@@ -172,16 +171,16 @@ namespace BeanTensor::Math::Elementwise {
         /**
          * Results are <= 0xFFFF (in the low halves of the dwords), so the signed
          * saturation of packus never triggers; the 128-bit pack keeps lane order.
-         * @brief Compact 8 bf16 lane results (8 dwords) into 8 packed 16-bit lanes.
+         * @brief Compact 8 BF16 lane results (8 dwords) into 8 packed 16-bit lanes.
          */
         [[nodiscard]] __m128i bf16_pack8(const __m256i r) {
             return _mm_packus_epi32(_mm256_castsi256_si128(r), _mm256_extracti128_si256(r, 1));
         }
 
         /**
-         * Widen 8 bf16 lanes to fp32 (zero-extend + 16-bit left shift — the exact
+         * Widen 8 BF16 lanes -> FP32 (zero-extend + 16-bit left shift — the exact
          * bit pattern of unaccel_bf16_to_fp32).
-         * @brief Widen 8 bf16 lanes to 8 fp32 lanes.
+         * @brief Widen 8 BF16 lanes -> 8 FP32 lanes.
          */
         [[nodiscard]] __m256 bf16_widen8(const uint16_t* const p) {
             const auto lanes = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p));
@@ -190,7 +189,7 @@ namespace BeanTensor::Math::Elementwise {
 
         /**
          * Scalar widen/apply/narrow tail lane — byte-for-byte the scalar apply_half.
-         * @brief Scalar bf16 lane op (one 16-bit lane by bit pattern).
+         * @brief Scalar BF16 lane op (one 16-bit lane by bit pattern).
          */
         template<ElementwiseOp Op>
         [[nodiscard]] uint16_t bf16_tail_op(const uint16_t x, const uint16_t y) {
@@ -221,7 +220,7 @@ namespace BeanTensor::Math::Elementwise {
         /**
          * No epi8 multiply exists: widen both operands to 16-bit lanes, take the low
          * product byte. Zero-extension makes the low byte sign-agnostic, so one kernel
-         * serves int8 and uint8 (wrap semantics).
+         * serves INT8 and UINT8 (wrap semantics).
          * @brief 8-bit lane vector mul (via 16-bit widening).
          */
         [[nodiscard]] __m256i i8_vec_mul(const __m256i x, const __m256i y) {
@@ -279,10 +278,10 @@ namespace BeanTensor::Math::Elementwise {
         }
 
         /**
-         * AVX2 has no mullo_epi64: compose the low 64-bit product from 32x32->64
+         * AVX2 has no mullo_epi64: compose the low 64-bit product from 32x32 -> 64
          * partial products (vpmuludq on the even dwords and shifted odd dwords).
          * Only the low 64 bits are kept, which is sign-agnostic — one kernel serves
-         * int64 and uint64 (wrap semantics).
+         * INT64 and UINT64 (wrap semantics).
          * @brief 64-bit lane vector mul (low qword).
          */
         [[nodiscard]] __m256i i64_vec_mul(const __m256i x, const __m256i y) {
@@ -315,7 +314,7 @@ namespace BeanTensor::Math::Elementwise {
         /**
          * 8 lanes per step; the tail runs scalar. IEEE single-rounding op,
          * bit-identical to the scalar apply_native.
-         * @brief AVX2 range kernel body (fp32).
+         * @brief AVX2 range kernel body (FP32).
          */
         template<ElementwiseOp Op>
         void f32_range_avx2(float32_t* out, const float32_t* a, const float32_t* b, const size_t begin, const size_t end) {
@@ -331,7 +330,7 @@ namespace BeanTensor::Math::Elementwise {
         /**
          * 4 lanes per step; the tail runs scalar. IEEE single-rounding op,
          * bit-identical to the scalar apply_native.
-         * @brief AVX2 range kernel body (fp64).
+         * @brief AVX2 range kernel body (FP64).
          */
         template<ElementwiseOp Op>
         void f64_range_avx2(float64_t* out, const float64_t* a, const float64_t* b, const size_t begin, const size_t end) {
@@ -347,7 +346,7 @@ namespace BeanTensor::Math::Elementwise {
         /**
          * 8 lanes per step; the tail runs scalar (widen/apply/narrow, the exact
          * scalar apply_half pathway).
-         * @brief AVX2 range kernel body (fp16 flat lanes).
+         * @brief AVX2 range kernel body (FP16 flat lanes).
          */
         template<ElementwiseOp Op>
         void f16_range_avx2(uint16_t* out, const uint16_t* a, const uint16_t* b, const size_t begin, const size_t end) {
@@ -365,7 +364,7 @@ namespace BeanTensor::Math::Elementwise {
         /**
          * 8 lanes per step; the tail runs scalar (widen/apply/narrow, the exact
          * scalar apply_half pathway).
-         * @brief AVX2 range kernel body (bf16 flat lanes).
+         * @brief AVX2 range kernel body (BF16 flat lanes).
          */
         template<ElementwiseOp Op>
         void bf16_range_avx2(uint16_t* out, const uint16_t* a, const uint16_t* b, const size_t begin, const size_t end) {
@@ -484,7 +483,7 @@ namespace BeanTensor::Math::Elementwise {
         /**
          * 8 lanes per step; the tail runs scalar (IEEE single-rounding op against s,
          * the exact scalar apply_native pathway).
-         * @brief AVX2 splat kernel body (fp32).
+         * @brief AVX2 splat kernel body (FP32).
          */
         template<ElementwiseOp Op>
         void f32_splat_avx2(float32_t* out, const float32_t* a, const float32_t s, const size_t begin, const size_t end) {
@@ -501,7 +500,7 @@ namespace BeanTensor::Math::Elementwise {
         /**
          * 4 lanes per step; the tail runs scalar (IEEE single-rounding op against s,
          * the exact scalar apply_native pathway).
-         * @brief AVX2 splat kernel body (fp64).
+         * @brief AVX2 splat kernel body (FP64).
          */
         template<ElementwiseOp Op>
         void f64_splat_avx2(float64_t* out, const float64_t* a, const float64_t s, const size_t begin, const size_t end) {
@@ -518,7 +517,7 @@ namespace BeanTensor::Math::Elementwise {
         /**
          * 8 lanes per step; the tail runs scalar (f16_tail_op against the scalar's
          * lane bits — byte-for-byte the scalar apply_half pathway).
-         * @brief AVX2 splat kernel body (fp16 flat lanes).
+         * @brief AVX2 splat kernel body (FP16 flat lanes).
          */
         template<ElementwiseOp Op>
         void f16_splat_avx2(uint16_t* out, const uint16_t* a, const uint16_t s, const size_t begin, const size_t end) {
@@ -538,7 +537,7 @@ namespace BeanTensor::Math::Elementwise {
         /**
          * 8 lanes per step; the tail runs scalar (bf16_tail_op against the scalar's
          * lane bits — byte-for-byte the scalar apply_half pathway).
-         * @brief AVX2 splat kernel body (bf16 flat lanes).
+         * @brief AVX2 splat kernel body (BF16 flat lanes).
          */
         template<ElementwiseOp Op>
         void bf16_splat_avx2(uint16_t* out, const uint16_t* a, const uint16_t s, const size_t begin, const size_t end) {
@@ -639,15 +638,15 @@ namespace BeanTensor::Math::Elementwise {
             }
         }
 
-        // --------------------------- int4x2 helpers ---------------------------
+        // --------------------------- INT4x2 helpers ---------------------------
 
         /**
          * The scalar apply_int4x2 sign-extends each nibble and keeps the low 4 bits
-         * of the int32 result; the low 4 bits of (x op y) depend only on the low 4
+         * of the INT32 result; the low 4 bits of (x op y) depend only on the low 4
          * bits of the operands, so unsigned-nibble arithmetic masked to 4 bits
-         * reproduces the signed wrap bit-for-bit (e.g. -8 + -1 = -9 -> 0x7, and
+         * matches the signed wrap bit-for-bit (e.g. -8 + -1 = -9 -> 0x7, and
          * 8 + 15 = 23 -> 0x7).
-         * @brief Scalar int4x2 byte op (per-nibble wrap, bit-exact with apply_int4x2).
+         * @brief Scalar INT4x2 byte op (per-nibble wrap, bit-exact with apply_int4x2).
          */
         template<ElementwiseOp Op>
         [[nodiscard]] uint8_t i4x2_tail_op(const uint8_t a, const uint8_t b) {
@@ -677,7 +676,7 @@ namespace BeanTensor::Math::Elementwise {
          * up with its own nibble), apply the byte-lane op, mask 0x0F, and repack via
          * vpsllw 4 + vpor (the 16-bit left shift moves each nibble into its byte's
          * high half without leaving it — nibble-pair boundaries ARE 16-bit lanes).
-         * @brief int4x2 vector op (one 256-bit block of 32 packed bytes).
+         * @brief INT4x2 vector op (one 256-bit block of 32 packed bytes).
          */
         template<ElementwiseOp Op>
         [[nodiscard]] __m256i i4x2_vec_op(const __m256i x, const __m256i y) {
@@ -705,7 +704,7 @@ namespace BeanTensor::Math::Elementwise {
         /**
          * 32 packed bytes per step; the tail runs scalar (per-nibble wrap, the exact
          * unsigned-nibble identity of apply_int4x2).
-         * @brief AVX2 range kernel body (int4x2).
+         * @brief AVX2 range kernel body (INT4x2).
          */
         template<ElementwiseOp Op>
         void i4x2_range_avx2(uint8_t* out, const uint8_t* a, const uint8_t* b, const size_t begin, const size_t end) {
@@ -723,11 +722,11 @@ namespace BeanTensor::Math::Elementwise {
         // --------------------------- left-splat kernel bodies ---------------------------
         // Broadcast rows with operand A on inner stride 0 compute s (op) a[i] — the
         // scalar on the LEFT, the exact operand order of the scalar apply (matters
-        // for sub/div, and selects the same NaN payload for commutative fp ops).
+        // for sub/div, and selects the same NaN payload for commutative FP ops).
 
         /**
          * 8 lanes per step; the tail runs scalar with the scalar on the left.
-         * @brief AVX2 left-splat kernel body (fp32).
+         * @brief AVX2 left-splat kernel body (FP32).
          */
         template<ElementwiseOp Op>
         void f32_splat_lhs_avx2(float32_t* out, const float32_t* a, const float32_t s, const size_t begin, const size_t end) {
@@ -743,7 +742,7 @@ namespace BeanTensor::Math::Elementwise {
 
         /**
          * 4 lanes per step; the tail runs scalar with the scalar on the left.
-         * @brief AVX2 left-splat kernel body (fp64).
+         * @brief AVX2 left-splat kernel body (FP64).
          */
         template<ElementwiseOp Op>
         void f64_splat_lhs_avx2(float64_t* out, const float64_t* a, const float64_t s, const size_t begin, const size_t end) {
@@ -760,7 +759,7 @@ namespace BeanTensor::Math::Elementwise {
         /**
          * 8 lanes per step; the tail runs scalar with the scalar on the left
          * (byte-for-byte the scalar apply_half pathway).
-         * @brief AVX2 left-splat kernel body (fp16 flat lanes).
+         * @brief AVX2 left-splat kernel body (FP16 flat lanes).
          */
         template<ElementwiseOp Op>
         void f16_splat_lhs_avx2(uint16_t* out, const uint16_t* a, const uint16_t s, const size_t begin, const size_t end) {
@@ -780,7 +779,7 @@ namespace BeanTensor::Math::Elementwise {
         /**
          * 8 lanes per step; the tail runs scalar with the scalar on the left
          * (byte-for-byte the scalar apply_half pathway).
-         * @brief AVX2 left-splat kernel body (bf16 flat lanes).
+         * @brief AVX2 left-splat kernel body (BF16 flat lanes).
          */
         template<ElementwiseOp Op>
         void bf16_splat_lhs_avx2(uint16_t* out, const uint16_t* a, const uint16_t s, const size_t begin, const size_t end) {
@@ -839,8 +838,8 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Cached through IncludedCPUFeatures(); callers gate every AVX2 kernel on this.
-     * @brief AVX2 && F16C verification, for elementwise kernels.
-     * @return T/F - AVX2 && F16C is supported by the CPU.
+     * @brief Runtime probe: are the AVX2+F16C elementwise kernels safe to execute?
+     * @return True when the CPU supports AVX2 and F16C.
      */
     bool elementwise_avx2_supported() {
         const auto& f = IncludedCPUFeatures();
@@ -849,7 +848,7 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] + b[i] over [begin, end), 8 lanes per step.
-     * @brief AVX2 range add (fp32).
+     * @brief AVX2 range add (FP32).
      * @param out Output buffer.
      * @param a Left operand buffer.
      * @param b Right operand buffer.
@@ -863,7 +862,7 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] - b[i] over [begin, end), 8 lanes per step.
-     * @brief AVX2 range sub (fp32).
+     * @brief AVX2 range sub (FP32).
      * @param out Output buffer.
      * @param a Left operand buffer.
      * @param b Right operand buffer.
@@ -877,7 +876,7 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] * b[i] over [begin, end), 8 lanes per step.
-     * @brief AVX2 range mul (fp32).
+     * @brief AVX2 range mul (FP32).
      * @param out Output buffer.
      * @param a Left operand buffer.
      * @param b Right operand buffer.
@@ -891,7 +890,7 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] / b[i] over [begin, end), 8 lanes per step. IEEE div.
-     * @brief AVX2 range div (fp32).
+     * @brief AVX2 range div (FP32).
      * @param out Output buffer.
      * @param a Left operand buffer.
      * @param b Right operand buffer.
@@ -905,7 +904,7 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] + b[i] over [begin, end), 4 lanes per step.
-     * @brief AVX2 range add (fp64).
+     * @brief AVX2 range add (FP64).
      * @param out Output buffer.
      * @param a Left operand buffer.
      * @param b Right operand buffer.
@@ -919,7 +918,7 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] - b[i] over [begin, end), 4 lanes per step.
-     * @brief AVX2 range sub (fp64).
+     * @brief AVX2 range sub (FP64).
      * @param out Output buffer.
      * @param a Left operand buffer.
      * @param b Right operand buffer.
@@ -933,7 +932,7 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] * b[i] over [begin, end), 4 lanes per step.
-     * @brief AVX2 range mul (fp64).
+     * @brief AVX2 range mul (FP64).
      * @param out Output buffer.
      * @param a Left operand buffer.
      * @param b Right operand buffer.
@@ -947,7 +946,7 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] / b[i] over [begin, end), 4 lanes per step. IEEE div.
-     * @brief AVX2 range div (fp64).
+     * @brief AVX2 range div (FP64).
      * @param out Output buffer.
      * @param a Left operand buffer.
      * @param b Right operand buffer.
@@ -962,7 +961,7 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/add/narrow over [begin, end), 8 lanes per step; the tail runs
      * through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range add (fp16 flat lanes).
+     * @brief AVX2 range add (FP16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
      * @param b Right operand lane buffer.
@@ -977,7 +976,7 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/sub/narrow over [begin, end), 8 lanes per step; the tail runs
      * through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range sub (fp16 flat lanes).
+     * @brief AVX2 range sub (FP16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
      * @param b Right operand lane buffer.
@@ -992,7 +991,7 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/mul/narrow over [begin, end), 8 lanes per step; the tail runs
      * through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range mul (fp16 flat lanes).
+     * @brief AVX2 range mul (FP16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
      * @param b Right operand lane buffer.
@@ -1007,7 +1006,7 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/div/narrow over [begin, end), 8 lanes per step; the tail runs
      * through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range div (fp16 flat lanes).
+     * @brief AVX2 range div (FP16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
      * @param b Right operand lane buffer.
@@ -1022,7 +1021,7 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/add/narrow over [begin, end), 8 lanes per step; the tail runs
      * through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range add (bf16 flat lanes).
+     * @brief AVX2 range add (BF16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
      * @param b Right operand lane buffer.
@@ -1037,7 +1036,7 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/sub/narrow over [begin, end), 8 lanes per step; the tail runs
      * through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range sub (bf16 flat lanes).
+     * @brief AVX2 range sub (BF16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
      * @param b Right operand lane buffer.
@@ -1052,7 +1051,7 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/mul/narrow over [begin, end), 8 lanes per step; the tail runs
      * through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range mul (bf16 flat lanes).
+     * @brief AVX2 range mul (BF16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
      * @param b Right operand lane buffer.
@@ -1067,7 +1066,7 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/div/narrow over [begin, end), 8 lanes per step; the tail runs
      * through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range div (bf16 flat lanes).
+     * @brief AVX2 range div (BF16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
      * @param b Right operand lane buffer.
@@ -1249,10 +1248,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] + s over [begin, end), 8 lanes per step.
-     * @brief AVX2 range splat add (fp32).
+     * @brief AVX2 range splat add (FP32).
      * @param out Output buffer.
      * @param a Left operand buffer.
-     * @param s Scalar operand (already narrowed into fp32).
+     * @param s Scalar operand (already narrowed into FP32).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1263,10 +1262,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] - s over [begin, end), 8 lanes per step.
-     * @brief AVX2 range splat sub (fp32).
+     * @brief AVX2 range splat sub (FP32).
      * @param out Output buffer.
      * @param a Left operand buffer.
-     * @param s Scalar operand (already narrowed into fp32).
+     * @param s Scalar operand (already narrowed into FP32).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1277,10 +1276,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] * s over [begin, end), 8 lanes per step.
-     * @brief AVX2 range splat mul (fp32).
+     * @brief AVX2 range splat mul (FP32).
      * @param out Output buffer.
      * @param a Left operand buffer.
-     * @param s Scalar operand (already narrowed into fp32).
+     * @param s Scalar operand (already narrowed into FP32).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1291,10 +1290,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] / s over [begin, end), 8 lanes per step. IEEE div.
-     * @brief AVX2 range splat div (fp32).
+     * @brief AVX2 range splat div (FP32).
      * @param out Output buffer.
      * @param a Left operand buffer.
-     * @param s Scalar operand (already narrowed into fp32).
+     * @param s Scalar operand (already narrowed into FP32).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1305,10 +1304,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] + s over [begin, end), 4 lanes per step.
-     * @brief AVX2 range splat add (fp64).
+     * @brief AVX2 range splat add (FP64).
      * @param out Output buffer.
      * @param a Left operand buffer.
-     * @param s Scalar operand (already narrowed into fp64).
+     * @param s Scalar operand (already narrowed into FP64).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1319,10 +1318,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] - s over [begin, end), 4 lanes per step.
-     * @brief AVX2 range splat sub (fp64).
+     * @brief AVX2 range splat sub (FP64).
      * @param out Output buffer.
      * @param a Left operand buffer.
-     * @param s Scalar operand (already narrowed into fp64).
+     * @param s Scalar operand (already narrowed into FP64).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1333,10 +1332,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] * s over [begin, end), 4 lanes per step.
-     * @brief AVX2 range splat mul (fp64).
+     * @brief AVX2 range splat mul (FP64).
      * @param out Output buffer.
      * @param a Left operand buffer.
-     * @param s Scalar operand (already narrowed into fp64).
+     * @param s Scalar operand (already narrowed into FP64).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1347,10 +1346,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = a[i] / s over [begin, end), 4 lanes per step. IEEE div.
-     * @brief AVX2 range splat div (fp64).
+     * @brief AVX2 range splat div (FP64).
      * @param out Output buffer.
      * @param a Left operand buffer.
-     * @param s Scalar operand (already narrowed into fp64).
+     * @param s Scalar operand (already narrowed into FP64).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1362,10 +1361,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/add/narrow against the splat scalar over [begin, end), 8 lanes
      * per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range splat add (fp16 flat lanes).
+     * @brief AVX2 range splat add (FP16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into fp16).
+     * @param s Scalar lane bit pattern (already narrowed into FP16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1377,10 +1376,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/sub/narrow against the splat scalar over [begin, end), 8 lanes
      * per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range splat sub (fp16 flat lanes).
+     * @brief AVX2 range splat sub (FP16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into fp16).
+     * @param s Scalar lane bit pattern (already narrowed into FP16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1392,10 +1391,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/mul/narrow against the splat scalar over [begin, end), 8 lanes
      * per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range splat mul (fp16 flat lanes).
+     * @brief AVX2 range splat mul (FP16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into fp16).
+     * @param s Scalar lane bit pattern (already narrowed into FP16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1407,10 +1406,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/div/narrow against the splat scalar over [begin, end), 8 lanes
      * per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range splat div (fp16 flat lanes).
+     * @brief AVX2 range splat div (FP16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into fp16).
+     * @param s Scalar lane bit pattern (already narrowed into FP16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1422,10 +1421,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/add/narrow against the splat scalar over [begin, end), 8 lanes
      * per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range splat add (bf16 flat lanes).
+     * @brief AVX2 range splat add (BF16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into bf16).
+     * @param s Scalar lane bit pattern (already narrowed into BF16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1437,10 +1436,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/sub/narrow against the splat scalar over [begin, end), 8 lanes
      * per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range splat sub (bf16 flat lanes).
+     * @brief AVX2 range splat sub (BF16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into bf16).
+     * @param s Scalar lane bit pattern (already narrowed into BF16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1452,10 +1451,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/mul/narrow against the splat scalar over [begin, end), 8 lanes
      * per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range splat mul (bf16 flat lanes).
+     * @brief AVX2 range splat mul (BF16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into bf16).
+     * @param s Scalar lane bit pattern (already narrowed into BF16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1467,10 +1466,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/div/narrow against the splat scalar over [begin, end), 8 lanes
      * per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 range splat div (bf16 flat lanes).
+     * @brief AVX2 range splat div (BF16 flat lanes).
      * @param out Output lane buffer.
      * @param a Left operand lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into bf16).
+     * @param s Scalar lane bit pattern (already narrowed into BF16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1649,7 +1648,7 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes the per-nibble wrap add over [begin, end), 32 packed bytes per step.
-     * @brief AVX2 range add (int4x2).
+     * @brief AVX2 range add (INT4x2).
      * @param out Output buffer.
      * @param a Left operand buffer.
      * @param b Right operand buffer.
@@ -1663,7 +1662,7 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes the per-nibble wrap sub over [begin, end), 32 packed bytes per step.
-     * @brief AVX2 range sub (int4x2).
+     * @brief AVX2 range sub (INT4x2).
      * @param out Output buffer.
      * @param a Left operand buffer.
      * @param b Right operand buffer.
@@ -1677,7 +1676,7 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes the per-nibble wrap mul over [begin, end), 32 packed bytes per step.
-     * @brief AVX2 range mul (int4x2).
+     * @brief AVX2 range mul (INT4x2).
      * @param out Output buffer.
      * @param a Left operand buffer.
      * @param b Right operand buffer.
@@ -1691,10 +1690,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = s + a[i] over [begin, end), 8 lanes per step — scalar on the left.
-     * @brief AVX2 left splat add (fp32).
+     * @brief AVX2 left splat add (FP32).
      * @param out Output buffer.
      * @param a Input buffer.
-     * @param s Scalar operand (already narrowed into fp32).
+     * @param s Scalar operand (already narrowed into FP32).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1705,10 +1704,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = s - a[i] over [begin, end), 8 lanes per step — scalar on the left.
-     * @brief AVX2 left splat sub (fp32).
+     * @brief AVX2 left splat sub (FP32).
      * @param out Output buffer.
      * @param a Input buffer.
-     * @param s Scalar operand (already narrowed into fp32).
+     * @param s Scalar operand (already narrowed into FP32).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1719,10 +1718,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = s * a[i] over [begin, end), 8 lanes per step — scalar on the left.
-     * @brief AVX2 left splat mul (fp32).
+     * @brief AVX2 left splat mul (FP32).
      * @param out Output buffer.
      * @param a Input buffer.
-     * @param s Scalar operand (already narrowed into fp32).
+     * @param s Scalar operand (already narrowed into FP32).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1733,10 +1732,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = s / a[i] over [begin, end), 8 lanes per step — scalar on the left. IEEE div.
-     * @brief AVX2 left splat div (fp32).
+     * @brief AVX2 left splat div (FP32).
      * @param out Output buffer.
      * @param a Input buffer.
-     * @param s Scalar operand (already narrowed into fp32).
+     * @param s Scalar operand (already narrowed into FP32).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1747,10 +1746,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = s + a[i] over [begin, end), 4 lanes per step — scalar on the left.
-     * @brief AVX2 left splat add (fp64).
+     * @brief AVX2 left splat add (FP64).
      * @param out Output buffer.
      * @param a Input buffer.
-     * @param s Scalar operand (already narrowed into fp64).
+     * @param s Scalar operand (already narrowed into FP64).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1761,10 +1760,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = s - a[i] over [begin, end), 4 lanes per step — scalar on the left.
-     * @brief AVX2 left splat sub (fp64).
+     * @brief AVX2 left splat sub (FP64).
      * @param out Output buffer.
      * @param a Input buffer.
-     * @param s Scalar operand (already narrowed into fp64).
+     * @param s Scalar operand (already narrowed into FP64).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1775,10 +1774,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = s * a[i] over [begin, end), 4 lanes per step — scalar on the left.
-     * @brief AVX2 left splat mul (fp64).
+     * @brief AVX2 left splat mul (FP64).
      * @param out Output buffer.
      * @param a Input buffer.
-     * @param s Scalar operand (already narrowed into fp64).
+     * @param s Scalar operand (already narrowed into FP64).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1789,10 +1788,10 @@ namespace BeanTensor::Math::Elementwise {
 
     /**
      * Computes out[i] = s / a[i] over [begin, end), 4 lanes per step — scalar on the left. IEEE div.
-     * @brief AVX2 left splat div (fp64).
+     * @brief AVX2 left splat div (FP64).
      * @param out Output buffer.
      * @param a Input buffer.
-     * @param s Scalar operand (already narrowed into fp64).
+     * @param s Scalar operand (already narrowed into FP64).
      * @param begin First element computed.
      * @param end One past the last element computed.
      */
@@ -1804,10 +1803,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/add/narrow with the scalar on the LEFT over [begin, end), 8
      * lanes per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 left splat add (fp16 flat lanes).
+     * @brief AVX2 left splat add (FP16 flat lanes).
      * @param out Output lane buffer.
      * @param a Input lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into fp16).
+     * @param s Scalar lane bit pattern (already narrowed into FP16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1819,10 +1818,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/sub/narrow with the scalar on the LEFT over [begin, end), 8
      * lanes per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 left splat sub (fp16 flat lanes).
+     * @brief AVX2 left splat sub (FP16 flat lanes).
      * @param out Output lane buffer.
      * @param a Input lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into fp16).
+     * @param s Scalar lane bit pattern (already narrowed into FP16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1834,10 +1833,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/mul/narrow with the scalar on the LEFT over [begin, end), 8
      * lanes per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 left splat mul (fp16 flat lanes).
+     * @brief AVX2 left splat mul (FP16 flat lanes).
      * @param out Output lane buffer.
      * @param a Input lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into fp16).
+     * @param s Scalar lane bit pattern (already narrowed into FP16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1849,10 +1848,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/div/narrow with the scalar on the LEFT over [begin, end), 8
      * lanes per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 left splat div (fp16 flat lanes).
+     * @brief AVX2 left splat div (FP16 flat lanes).
      * @param out Output lane buffer.
      * @param a Input lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into fp16).
+     * @param s Scalar lane bit pattern (already narrowed into FP16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1864,10 +1863,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/add/narrow with the scalar on the LEFT over [begin, end), 8
      * lanes per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 left splat add (bf16 flat lanes).
+     * @brief AVX2 left splat add (BF16 flat lanes).
      * @param out Output lane buffer.
      * @param a Input lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into bf16).
+     * @param s Scalar lane bit pattern (already narrowed into BF16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1879,10 +1878,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/sub/narrow with the scalar on the LEFT over [begin, end), 8
      * lanes per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 left splat sub (bf16 flat lanes).
+     * @brief AVX2 left splat sub (BF16 flat lanes).
      * @param out Output lane buffer.
      * @param a Input lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into bf16).
+     * @param s Scalar lane bit pattern (already narrowed into BF16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1894,10 +1893,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/mul/narrow with the scalar on the LEFT over [begin, end), 8
      * lanes per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 left splat mul (bf16 flat lanes).
+     * @brief AVX2 left splat mul (BF16 flat lanes).
      * @param out Output lane buffer.
      * @param a Input lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into bf16).
+     * @param s Scalar lane bit pattern (already narrowed into BF16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */
@@ -1909,10 +1908,10 @@ namespace BeanTensor::Math::Elementwise {
     /**
      * Per-lane widen/div/narrow with the scalar on the LEFT over [begin, end), 8
      * lanes per step; the tail runs through the exact scalar widen/apply/narrow pathway.
-     * @brief AVX2 left splat div (bf16 flat lanes).
+     * @brief AVX2 left splat div (BF16 flat lanes).
      * @param out Output lane buffer.
      * @param a Input lane buffer.
-     * @param s Scalar lane bit pattern (already narrowed into bf16).
+     * @param s Scalar lane bit pattern (already narrowed into BF16).
      * @param begin First lane computed.
      * @param end One past the last lane computed.
      */

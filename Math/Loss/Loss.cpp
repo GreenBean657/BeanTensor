@@ -1,12 +1,9 @@
 /**
  * @file Loss.cpp
  * @author GreenBean
- * @brief Definition of the BeanTensor::Loss::mse free function. Lives in its
- * own TU (like the Tensor method definitions live in the per-op CPU backends)
- * so Math/Loss/Loss.h only needs a forward declaration of Tensor and stays
- * includable from Tensor.h.
- * @version 0.2
- * @date 2026-10-23
+ * @brief Definitions of the BeanTensor::Loss free functions.
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include "Math/Loss/Loss.h"
 

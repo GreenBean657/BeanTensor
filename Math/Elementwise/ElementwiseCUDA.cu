@@ -2,14 +2,11 @@
  * @file ElementwiseCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for elementwise arithmetic ops with broadcasting.
- * The kernels and device helpers mirror the CPU backend bit-exactly (the
- * project's parity invariant): same fp32/fp64 compute widths, same CPU-unaccel RNE
- * narrowing twins, same wrap integer ops, same div-by-zero/min rules.
- * Divergent twin of Math/Elementwise/ElementwiseHIP.cpp — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical.
- * @version 0.1.2
- * @date 2026-10-22
+ * The kernels and device helpers mirror the CPU backend bit-exactly: same
+ * FP32/FP64 compute widths, same CPU-unaccel RNE narrowing twins, same wrap
+ * integer ops, same div-by-zero/min rules.
+ * @version 0.1.3
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <cstdint>

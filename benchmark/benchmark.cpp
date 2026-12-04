@@ -1,17 +1,22 @@
 /**
  * @file benchmark.cpp
  * @author GreenBean
- * @brief Op-level performance harness: times one forward op per row across
- * the kernel families (elementwise add/mul, GEMM, reductions sum/max/argmax,
- * softmax_ce, conv2d, max_pool2d, batch_norm) at sizes derived from the
- * detected last-level cache (never from the dev box), warmup + median of N
- * repetitions. Two modes: --smoke (tiny sizes, one rep; wired into the test
- * suite so a broken benchmark fails loudly) and full (default), which prints
- * one CSV row per benchmark to stdout. --emit-shapes additionally prints the
- * concrete shape plan so the PyTorch comparison column
- * (comparison/bench_pytorch.py) benches identical sizes.
- * @version 0.1
- * @date 2026-11-06
+ * @brief Op-level performance harness for the forward kernel families.
+ *
+ * Times one forward op per row across the kernel families (elementwise
+ * add/mul, GEMM, reductions sum/max/argmax, softmax_ce, conv2d, max_pool2d,
+ * batch_norm) at sizes derived from the detected last-level cache, with
+ * warmup and a median of N repetitions. Two modes: --smoke (tiny sizes, one
+ * rep) and full (default), which prints one CSV row per benchmark to stdout.
+ * --emit-shapes additionally prints the concrete shape plan so the PyTorch
+ * comparison column (comparison/bench_pytorch.py) benches identical sizes.
+ * @internal
+ * --smoke is wired into the test suite so a broken benchmark fails loudly.
+ * Sizes derive from runtime cache detection with floors, never from
+ * hard-coded dev-machine numbers.
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <chrono>

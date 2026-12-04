@@ -2,18 +2,10 @@
  * @file Module.h
  * @author GreenBean
  * @brief Abstract Module base class: an ordered registry of named parameters
- * and named child modules, a virtual forward(Tensor) -> Tensor, named
- * parameter access with manual gradient access (each parameter is a plain
- * Tensors::Tensor whose accumulated gradient lives in Tensor::grad), layer
- * injection helpers for container subclasses, Adam/zero_grad training
- * conveniences over the whole tree, and a human-readable string tree printer
- * via print() (terminal only), and the .bt serialization hooks (spec(),
- * state_tensors(), named_children(), adopt()) the export format drives. Also
- * declares mse_loss, the module-facing entry point to the MSE loss
- * (Math/Loss/Loss.h), and softmax_cross_entropy, the module-facing entry
- * point to Tensor::softmax_ce, for forward/backward training loops.
- * @version 0.9
- * @date 2026-11-14
+ * and named child modules, a virtual forward(Tensor) -> Tensor, and
+ * tree-wide training conveniences (zero_grad, adam_step, sgd_step).
+ * @version 0.9.1
+ * @date 2026-12-03
  */
 #pragma once
 

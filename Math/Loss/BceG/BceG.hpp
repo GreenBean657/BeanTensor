@@ -1,9 +1,9 @@
 /**
  * @file BceG.hpp
  * @author GreenBean
- * @brief CPU-only build fall back for bce backward - throws and does nothing else.
- * @version 0.1
- * @date 2026-11-10
+ * @brief CPU-only build fallback for bce backward.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

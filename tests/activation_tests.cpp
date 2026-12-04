@@ -3,10 +3,12 @@
  * @author GreenBean
  * @brief Framework-free tests for sigmoid, tanh, and softmax as activation ops,
  * their recompute-from-parent backward nodes, and the matching parameter-free
- * modules. Covers CPU values, extreme-input stability, analytic backward
- * gradients, and module forward/name wiring.
- * @version 0.3
- * @date 2026-10-28
+ * modules.
+ *
+ * Covers CPU values, extreme-input stability, analytic backward gradients, and
+ * module forward/name wiring.
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

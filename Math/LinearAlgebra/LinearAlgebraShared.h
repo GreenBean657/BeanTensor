@@ -2,9 +2,9 @@
  * @file LinearAlgebraShared.h
  * @author GreenBean
  * @brief Helpers shared across the linear algebra ops (matmul, bias_add):
- * half/packed/int4 lane widening and packing, plus the threaded elementwise launcher.
- * @version 0.2
- * @date 2026-10-25
+ * half/packed/INT4 lane widening and packing, plus the threaded elementwise launcher.
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -22,10 +22,10 @@ namespace BeanTensor::Tensors {
     class Tensor;
     namespace detail::linearalgebra_shared {
         /**
-         * Dispatches at compile time: fp16 and bf16 each use their own unaccel conversion.
-         * @brief Widen one fp16/bf16 lane to fp32 (unaccel pathway, untracked).
+         * Dispatches at compile time: FP16 and BF16 each use their own unaccel conversion.
+         * @brief FP16/BF16 -> FP32 lane widening (unaccel pathway, untracked).
          * @param v Half-width lane value.
-         * @return The lane widened to fp32.
+         * @return The lane widened to FP32.
          */
         template<typename H>
         [[nodiscard]] float32_t widen_lane(const H& v) {
@@ -37,8 +37,8 @@ namespace BeanTensor::Tensors {
         }
 
         /**
-         * Dispatches at compile time: fp16 and bf16 each use their own unaccel conversion.
-         * @brief Narrow one fp32 accumulator to fp16/bf16 (unaccel pathway, untracked/PERMISSIVE).
+         * Dispatches at compile time: FP16 and BF16 each use their own unaccel conversion.
+         * @brief FP32 -> FP16/BF16 lane narrowing (unaccel pathway, untracked/PERMISSIVE).
          * @param v FP32 accumulator value.
          * @return The value narrowed to H, RNE.
          */
@@ -97,8 +97,8 @@ namespace BeanTensor::Tensors {
 
         /**
          * Low 4 bits, sign-extended from bit 3.
-         * @brief Sign-extended low nibble of a packed int4 pair.
-         * @param v Packed int4 pair.
+         * @brief Sign-extended low nibble of a packed INT4 pair.
+         * @param v Packed INT4 pair.
          * @return Low nibble in [-8, 7].
          */
         [[nodiscard]] inline int32_t int4_lo(const int4x2_t v) {
@@ -108,8 +108,8 @@ namespace BeanTensor::Tensors {
 
         /**
          * High 4 bits, sign-extended from bit 3.
-         * @brief Sign-extended high nibble of a packed int4 pair.
-         * @param v Packed int4 pair.
+         * @brief Sign-extended high nibble of a packed INT4 pair.
+         * @param v Packed INT4 pair.
          * @return High nibble in [-8, 7].
          */
         [[nodiscard]] inline int32_t int4_hi(const int4x2_t v) {
@@ -119,10 +119,10 @@ namespace BeanTensor::Tensors {
 
         /**
          * Only the low 4 bits of each input survive, so out-of-range sums wrap.
-         * @brief Pack two signed values into an int4 pair (modular, low 4 bits each).
+         * @brief Pack two signed values into an INT4 pair (modular, low 4 bits each).
          * @param lo Value for the low nibble.
          * @param hi Value for the high nibble.
-         * @return Packed int4 pair.
+         * @return Packed INT4 pair.
          */
         [[nodiscard]] inline int4x2_t pack_int4(const int32_t lo, const int32_t hi) {
             return Intrinsics::detail::bit_cast_memcpy<int4x2_t>(
@@ -136,7 +136,7 @@ namespace BeanTensor::Tensors {
          * workers touch so teardown drains them (they hold raw buffer pointers). Small inputs run inline.
          * When the output span being written fits one CCD's LLC the chunks are submitted to the calling
          * thread's CCD group (submit_to_group) so the cache-resident destination is written locally;
-         * otherwise they go to the whole pool exactly as before. The chunk count still assumes all
+         * otherwise they go to the whole pool. The chunk count still assumes all
          * t_count threads — group workers simply claim multiple chunks from the queue.
          * @brief Threaded elementwise launcher with CCD-local routing.
          * @param worker Callable taking (begin, end); copied into each task.

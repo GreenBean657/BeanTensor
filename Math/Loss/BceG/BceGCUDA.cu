@@ -2,9 +2,8 @@
  * @file BceGCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for the bce_g op (bce backward, probability form).
- * Divergent twin of Math/Loss/BceG/BceGHIP.cpp.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <cstdint>

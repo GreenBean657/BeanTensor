@@ -2,10 +2,9 @@
  * @file KernelTune.cpp
  * @author GreenBean
  * @brief Implementation of the KernelTune API: default block-size table,
- * lazy thread-safe cache loading, explicit GPU autotune sweep, test hooks, and
- * explicit __host__ annotations on GPU-side host helpers/launchers.
- * @version 0.4
- * @date 2026-10-26
+ * lazy thread-safe cache loading, explicit GPU autotune sweep, and test hooks.
+ * @version 0.4.1
+ * @date 2026-12-03
  */
 #include "Helpers/KernelTune.h"
 

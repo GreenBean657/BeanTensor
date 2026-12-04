@@ -79,7 +79,9 @@ else
 fi
 # The auditor is exempt from its own scan: its pattern literal names the
 # markers it bans, so it can never be clean under its own regex.
-TREE_HITS="$(git grep -inE "$PATTERNS" -- . ':(exclude)scripts/pre-push-check.sh' || true)"
+# The community policy files are exempt too: they name AI tooling on purpose
+# (the agent bug template, the Anthropic ban, reviewer notes).
+TREE_HITS="$(git grep -inE "$PATTERNS" -- . ':(exclude)scripts/pre-push-check.sh' ':(exclude).github/ISSUE_TEMPLATE/agent_bug_report.md' ':(exclude).github/PULL_REQUEST_TEMPLATE.md' ':(exclude)CONTRIBUTING.md' || true)"
 if [[ -n "$TREE_HITS" ]]; then
     fail "markers in tracked files:"; echo "$TREE_HITS" | head -6
 else

@@ -2,11 +2,8 @@
  * @file SgdUpdateCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for the sgd_update op.
- * Divergent twin of Math/Optimization/SgdUpdate/SgdUpdateHIP.cpp — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing.
- * @version 0.2
- * @date 2026-10-26
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <cstdint>
@@ -28,8 +25,8 @@ namespace BeanTensor::Tensors::detail {
 
     namespace {
         /**
-         * w = fma(-lr, g, w). Float kinds compute in their natural accumulator (fp32 for fp16/bf16/fp32, fp64 for fp64)
-         * and narrow RNE on store, exactly matching the CPU kernels. Integers compute in fp64, clamp to the dtype range, and
+         * w = fma(-lr, g, w). Float kinds compute in their natural accumulator (FP32 for FP16/BF16/FP32, FP64 for FP64)
+         * and narrow RNE on store, exactly matching the CPU kernels. Integers compute in FP64, clamp to the dtype range, and
          * narrow round-toward-zero; a NaN update leaves the element unchanged (no integer NaN to store).
          * @note lo/hi carry the integer dtype bounds and are ignored for float kinds.
          * @brief Elementwise SGD kernel (all dtypes).
@@ -68,15 +65,12 @@ namespace BeanTensor::Tensors::detail {
                     const auto r_hi = dev_narrow_bf16(__fmaf_rn(neg_lr32, __bfloat162float(__high2bfloat16(gv)), __bfloat162float(__high2bfloat16(wv))));
                     w[i] = __halves2bfloat162(r_lo, r_hi);
                 } else if constexpr (std::is_same_v<T, int4x2_t>) {
-                    // Per-lane fp64 compute, clamp to [-8, 7] (lo/hi args),
-                    // truncate round-toward-zero; a NaN update keeps the lane.
                     /**
-                     * Per-lane fp64 compute, clamp to [lo, hi], truncate round-toward-zero; a NaN update keeps the lane.
-                     * @brief Update one int4 lane.
+                     * Per-lane FP64 compute, clamp to [lo, hi], truncate round-toward-zero; a NaN update keeps the lane.
+                     * @brief Update one INT4 lane.
                      * @param w_lane Current weight lane.
                      * @param g_lane Gradient lane.
                      * @return Updated lane; w_lane itself when the update is NaN.
-                     * @note Lambda subcall. Self-execution prohibited.
                      */
                     const auto lane_step = [&] __device__ (const int8_t w_lane, const int8_t g_lane) {
                         // Do not strip __device__ flag, the lambda calls __fma_rn which causes the IDE to warn it's invalid calling methodology. It *RUNS*, but you are relying on the compiler to not break it.
@@ -111,7 +105,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Integer bounds are computed on the host, device code cannot use numeric_limits.
+         * Integer bounds are computed on the host because device code cannot use numeric_limits.
          * @brief Host-side SGD launch.
          * @param w Weights, updated in place.
          * @param g Gradients, read only.
@@ -158,7 +152,6 @@ namespace BeanTensor::Tensors::detail {
          * Raw pointers are captured by value: the future lands on the tensors, so buffer teardown
          * always drains this worker first. Dispatches on dtype to the typed host launcher.
          * @brief Pool worker for the GPU SGD step.
-         * @note Lambda subcall. Self-execution prohibited.
          */
         const auto worker = [=] {
             using DType = DataTypes::DType;

@@ -3,8 +3,8 @@
  * @author GreenBean
  * @brief Fixed-width dtype aliases, packed dtypes, dtype metadata, and the
  * narrowing predicate used by gradient-dtype changes.
- * @version 0.3
- * @date 2026-10-23
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -44,7 +44,7 @@ namespace BeanTensor {
 #endif
     /**
      * Packed pair of signed 4-bit lanes in one byte.
-     * CUDA/HIP do NOT provide 4-bit type for INT (only FP4).
+     * CUDA/HIP do not provide a 4-bit INT type (only FP4).
      * @note (lo = bits[3:0], hi = bits[7:4])
      */
     enum class int4x2_t : uint8_t {};
@@ -57,31 +57,27 @@ namespace BeanTensor::DataTypes {
     //std::is_floating_point_v<decltype(dt)>
 
     /**
-     * @brief [FP16x2, BF16x2]
-     * Is a type that requires unpacking to be used in standard operations.
-     * @tparam T Type to check
+     * @brief True for packed dtypes (FP16x2, BF16x2) that must be unpacked for standard operations.
+     * @tparam T Type to check.
      */
     template <class T> constexpr bool requires_unpack_v = std::is_same_v<T, float16x2_t> || std::is_same_v<T, bfloat16x2_t>;
 
     /**
-     * @brief [FP16, BF16]
-     * Is a type that can be packed into a wider type.
-     * @tparam T Type to check
+     * @brief True for dtypes (FP16, BF16) that can be packed into a wider type.
+     * @tparam T Type to check.
      */
     template <class T> constexpr bool can_be_packed_v = std::is_same_v<T, float16_t> || std::is_same_v<T, bfloat16_t>;
 
     /**
-     * @brief [[BF16, FP16, BF16x2, FP16x2]]
-     * Is non-standard float kind, introduced by HIP/CUDA
-     * @tparam T Type to check
+     * @brief True for the non-standard float kinds introduced by HIP/CUDA (BF16, FP16, BF16x2, FP16x2).
+     * @tparam T Type to check.
      */
     template <class T> constexpr bool is_nonstandard_float_kind_v =
         std::is_same_v<T, float16_t> || std::is_same_v<T, bfloat16_t> || std::is_same_v<T, float16x2_t> || std::is_same_v<T, bfloat16x2_t>;
 
     /**
-     * @brief [[BF16, FP16, BF16x2, FP16x2], [FP32, FP64]]
-     * Is any float kind, both native and HIP/CUDA
-     * @tparam T Type to check
+     * @brief True for any float kind, both native (FP32, FP64) and HIP/CUDA (BF16, FP16, BF16x2, FP16x2).
+     * @tparam T Type to check.
      */
     template <class T> constexpr bool is_float_kind_v =
     std::is_floating_point_v<T> || is_nonstandard_float_kind_v<T>;

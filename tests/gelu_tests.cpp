@@ -1,13 +1,14 @@
 /**
  * @file gelu_tests.cpp
  * @author GreenBean
- * @brief Framework-free tests for the exact erf-based GELU activation op,
- * its polynomial-erf SIMD tiers, its derivative backward node, the parameter-free
- * Modules::Gelu layer, and .bt serialization.  Covers CPU values, extreme-input
- * stability, analytic backward gradients, scalar/SIMD/GPU parity at the
- * activation family's documented tolerance, and the design §1.7 matrix.
- * @version 0.1
- * @date 2026-11-10
+ * @brief Framework-free tests for the exact erf-based GELU activation op, its
+ * polynomial-erf SIMD tiers, its derivative backward node, the parameter-free
+ * Modules::Gelu layer, and .bt serialization.
+ *
+ * Covers CPU values, extreme-input stability, analytic backward gradients, and
+ * scalar/SIMD/GPU parity at the activation family's documented tolerance.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <bit>
 #include <cmath>

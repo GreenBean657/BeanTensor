@@ -1,10 +1,9 @@
 /**
  * @file IndexingG.hpp
  * @author GreenBean
- * @brief CPU-only build fallback for the indexing/view backward ops - throws
- * and does nothing else.
- * @version 0.1
- * @date 2026-11-14
+ * @brief CPU-only build fallback for the indexing/view backward ops.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

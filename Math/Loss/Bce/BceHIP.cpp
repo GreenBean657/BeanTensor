@@ -2,12 +2,8 @@
  * @file BceHIP.cpp
  * @author GreenBean
  * @brief HIP/ROCm backend for the bce op (binary cross-entropy, probability form).
- * Divergent twin of Math/Loss/Bce/BceCUDA.cu — the two backends are
- * written separately per project rule, but must stay behaviorally identical:
- * same fp32/fp64 compute widths, same RNE narrowing, same clamp epsilon
- * contract.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>

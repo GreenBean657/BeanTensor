@@ -3,8 +3,8 @@
  * @author GreenBean
  * @brief CPU backend for bce_with_logits. Hosts the Tensor::bce_with_logits
  * method definition.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>
@@ -145,8 +145,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * fp32 accumulates in fp32, fp64 in fp64.
-         * @brief Scalar range BCE-with-logits partial (fp32/fp64).
+         * FP32 accumulates in FP32, FP64 in FP64.
+         * @brief Scalar range BCE-with-logits partial (FP32/FP64).
          * @param x Logits, read only.
          * @param t Targets, read only.
          * @param begin First element processed.
@@ -163,7 +163,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Scalar range BCE-with-logits partial (fp16/bf16, widened fp32 compute).
+         * @brief Scalar range BCE-with-logits partial (FP16/BF16, widened FP32 compute).
          * @param x Logits, read only.
          * @param t Targets, read only.
          * @param begin First element processed.
@@ -181,7 +181,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Both lanes of every element feed ONE scalar accumulator.
-         * @brief Scalar range BCE-with-logits partial (fp16x2/bf16x2, per-lane fp32 compute).
+         * @brief Scalar range BCE-with-logits partial (FP16x2/BF16x2, per-lane FP32 compute).
          * @param x Logits, read only.
          * @param t Targets, read only.
          * @param begin First element processed.
@@ -208,7 +208,7 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * Chunks the stable logit-form BCE reduction across the pool, merges in
-     * fp64, divides by the logical element count, and narrows into out.
+     * FP64, divides by the logical element count, and narrows into out.
      * @brief CPU binary cross-entropy with logits (stable form).
      * @param t Logits tensor, CPU resident, contiguous.
      * @param target Targets tensor, same shape/dtype/device, contiguous.
@@ -318,7 +318,7 @@ namespace BeanTensor::Tensors {
      * @throws ErrorHandling::MismatchedShapes Shapes differ, or a tensor is empty.
      * @throws ErrorHandling::MismatchedDTypes Operand dtypes differ.
      * @throws ErrorHandling::MismatchedDevices Operand devices differ.
-     * @throws ErrorHandling::NotImplemented Non-contiguous operand, integer storage, or int4x2.
+     * @throws ErrorHandling::NotImplemented Non-contiguous operand, integer storage, or INT4x2.
      * @throws ErrorHandling::InvalidProbability Target is non-finite or outside [0, 1].
      */
     Tensor Tensor::bce_with_logits(const Tensor& target) const & {

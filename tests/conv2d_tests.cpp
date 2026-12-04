@@ -2,13 +2,14 @@
  * @file conv2d_tests.cpp
  * @author GreenBean
  * @brief Conv2d tests — framework-free assertion suite.
- * Covers forward values against a naive triple-loop reference (float64
- * accumulation, float32 tolerance), stride/padding/asymmetric/floor geometry,
+ *
+ * Covers forward values against a naive triple-loop reference (FP64
+ * accumulation, FP32 tolerance), stride/padding/asymmetric/floor geometry,
  * the bias=false overload, shape/dtype/device validation errors, backward
  * dx/dW/db against finite differences, He fan-in initialization determinism
  * plus zero bias, and the Module registry/adam_step contract.
- * @version 0.2
- * @date 2026-10-28
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

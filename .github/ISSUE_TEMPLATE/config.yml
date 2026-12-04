@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/GreenBean657/BeanTensor/security/advisories/new
+    about: Report privately via the Security tab, not a public issue.

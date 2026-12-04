@@ -1,11 +1,9 @@
 /**
  * @file BiasAddGAVX2.cpp
  * @author GreenBean
- * @brief AVX2+FMA kernels for bias_add backward column sums (fp32/fp64).
- * Compiled with -mavx2 -mfma -mf16c; execution is gated at runtime via
- * bias_add_g_avx2_available().
- * @version 0.1
- * @date 2026-10-20
+ * @brief AVX2+FMA kernels for bias_add backward column sums (FP32/FP64).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <immintrin.h>
 
@@ -27,7 +25,7 @@ namespace BeanTensor::Math::Autograd {
     /**
      * For each row r in [rbegin, rend), adds that row of dy into partial, 8 columns per step; the column tail runs scalar.
      * Vectorized across columns only, so each column's accumulation order (row by row) matches the scalar kernels exactly, bit-identical.
-     * @brief AVX2 bias_add backward column sum (fp32).
+     * @brief AVX2 bias_add backward column sum (FP32).
      * @param partial Per-column accumulator, cols elements, accumulated in place.
      * @param dy Upstream gradient, row-major with cols columns.
      * @param cols Number of columns (last-dimension size).
@@ -50,7 +48,7 @@ namespace BeanTensor::Math::Autograd {
     /**
      * For each row r in [rbegin, rend), adds that row of dy into partial, 4 columns per step; the column tail runs scalar.
      * Vectorized across columns only, so each column's accumulation order (row by row) matches the scalar kernels exactly, bit-identical.
-     * @brief AVX2 bias_add backward column sum (fp64).
+     * @brief AVX2 bias_add backward column sum (FP64).
      * @param partial Per-column accumulator, cols elements, accumulated in place.
      * @param dy Upstream gradient, row-major with cols columns.
      * @param cols Number of columns (last-dimension size).

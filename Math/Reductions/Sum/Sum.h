@@ -1,9 +1,9 @@
 /**
  * @file Sum.h
  * @author GreenBean
- * @brief Entry point for sum (cpu vs gpu).
- * @version 0.2
- * @date 2026-10-20
+ * @brief Entry point for sum (CPU vs GPU).
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 

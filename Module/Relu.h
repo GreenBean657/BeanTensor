@@ -1,11 +1,13 @@
 /**
  * @file Relu.h
  * @author GreenBean
- * @brief Parameter-free ReLU layer: forward = Tensor::relu on the input. Its
- * graph node points at its input, so a container such as Sequential keeps the
- * preceding stage's output alive in its forward cache.
- * @version 0.2
- * @date 2026-11-05
+ * @brief Parameter-free ReLU layer: forward = Tensor::relu on the input.
+ * @internal
+ * Its graph node points at its input, so a container such as Sequential keeps
+ * the preceding stage's output alive in its forward cache.
+ * @endinternal
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -17,13 +19,16 @@ namespace BeanTensor::Modules {
 
     /**
      * Elementwise max(x, 0) with no parameters. Joins the computation graph
-     * when its input requires grad (relu_G backward: dx = x > 0 ? dy : 0).
+     * when its input requires grad.
+     * @internal
+     * relu_G backward: dx = x > 0 ? dy : 0.
+     * @endinternal
      * @brief Parameter-free ReLU layer.
      */
     class Relu : public Module {
     public:
         /**
-         * @brief forward: Tensor::relu of the input.
+         * @brief Forward: Tensor::relu of the input.
          * @return max(x, 0), same shape/dtype/device as the input.
          */
         [[nodiscard]] Tensors::Tensor forward(const Tensors::Tensor&) override;

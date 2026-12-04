@@ -1,9 +1,9 @@
 /**
  * @file FlattenG.cpp
  * @author GreenBean
- * @brief Flatten backward trampoline: dx = reshape(dy, x.shape()).
- * @version 0.1
- * @date 2026-10-28
+ * @brief Flatten backward: dx = reshape(dy, x.shape()).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <vector>
 
@@ -18,7 +18,7 @@ namespace BeanTensor::Tensors::detail {
      * grad_dtype, and re-point that tensor at the cloned buffer (flat element
      * order is identical; the cloned buffer is owned by dx so it survives as
      * x.grad).
-     * @brief Flatten backward trampoline.
+     * @brief Flatten backward.
      * @param output_grad Gradient of the forward output, in grad_dtype.
      * @param inputs Input tensors of the forward op.
      * @param n_inputs Number of entries in inputs.

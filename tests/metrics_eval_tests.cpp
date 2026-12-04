@@ -1,10 +1,9 @@
 /**
  * @file metrics_eval_tests.cpp
  * @author GreenBean
- * @brief Metrics family tests: accuracy composition and evaluate() with
- * requires_grad restoration. Framework-free assertion suite.
- * @version 0.1
- * @date 2026-10-30
+ * @brief Framework-free metrics family tests: accuracy composition and evaluate() with requires_grad restoration.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <bit>
 #include <cmath>

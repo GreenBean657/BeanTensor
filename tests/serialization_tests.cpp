@@ -1,8 +1,9 @@
 /**
  * @file serialization_tests.cpp
  * @author GreenBean
- * @brief .bt model-export tests - framework-free assertion suite. Covers the
- * from-scratch LZ77 codec (roundtrips over empty/tiny/repetitive/random/
+ * @brief .bt model-export tests - framework-free assertion suite.
+ *
+ * Covers the from-scratch LZ77 codec (roundtrips over empty/tiny/repetitive/random/
  * structured payloads, garbage and size-mismatch rejection), bit-exact
  * save -> load roundtrips for every shipped layer type and mixed Sequential
  * trees (parameters and BatchNorm running statistics), dtype preservation,
@@ -12,9 +13,9 @@
  * data, both paths bit-exact), and a loaded-module training smoke
  * (forward -> softmax_ce -> backward -> adam_step), and the grad-dtype pin
  * round-trip (set_grad_dtype survives a WeightsAndGrads checkpoint and still
- * governs accumulation after a per-call fp32 backward on the loaded module).
- * @version 0.2
- * @date 2026-11-05
+ * governs accumulation after a per-call FP32 backward on the loaded module).
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>

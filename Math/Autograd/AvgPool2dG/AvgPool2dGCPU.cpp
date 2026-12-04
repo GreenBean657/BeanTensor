@@ -1,11 +1,11 @@
 /**
  * @file AvgPool2dGCPU.cpp
  * @author GreenBean
- * @brief AvgPool2d backward trampoline (avg_pool2d_g_node): dx[window] += dy /
+ * @brief AvgPool2d backward node (avg_pool2d_g_node): dx[window] += dy /
  * (kernel²). The delta is built in the assigned grad_dtype (or Float32 when the
  * assigned dtype is not a float kind), then boundary-cast back to grad_dtype.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <vector>
 
@@ -65,10 +65,10 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * Backward trampoline wired into Node::_backward_fn. wire_node's function-pointer
+     * Backward bridge wired into Node::_backward_fn. wire_node's function-pointer
      * type takes a mutable output_grad while avg_pool2d_g_node only reads it; this
      * bridge forwards the call unchanged.
-     * @brief Backward trampoline for AvgPool2d, matching Node::_backward_fn's signature.
+     * @brief Backward bridge for AvgPool2d, matching Node::_backward_fn's signature.
      */
     void avg_pool2d_g_bridge(Node* node, Tensor* output_grad, Tensor** inputs, const size_t n_inputs, const DataTypes::DType grad_dtype) {
         avg_pool2d_g_node(node, output_grad, inputs, n_inputs, grad_dtype);

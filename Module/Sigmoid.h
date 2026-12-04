@@ -2,8 +2,8 @@
  * @file Sigmoid.h
  * @author GreenBean
  * @brief Parameter-free sigmoid layer: forward = Tensor::sigmoid on the input.
- * @version 0.2
- * @date 2026-11-05
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -21,7 +21,7 @@ namespace BeanTensor::Modules {
     class Sigmoid : public Module {
     public:
         /**
-         * @brief forward: Tensor::sigmoid of the input.
+         * @brief Forward: Tensor::sigmoid of the input.
          * @return 1/(1+exp(-x)), same shape/dtype/device as the input.
          */
         [[nodiscard]] Tensors::Tensor forward(const Tensors::Tensor&) override;

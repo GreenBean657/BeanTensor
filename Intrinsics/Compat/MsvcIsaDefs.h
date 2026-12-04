@@ -5,8 +5,8 @@
  * probes used by Helpers/Hardware.h, mapped onto __cpuid/__cpuidex. Only the
  * feature names Hardware.h probes are implemented. Compiles to nothing on
  * GCC/Clang.
- * @version 0.1
- * @date 2026-11-30
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -19,7 +19,7 @@
 #include <cstdint>
 #include <cstring>
 
-// MSVC typedefs the bf16 vector types onto the integer vectors
+// MSVC typedefs the BF16 vector types onto the integer vectors
 // (typedef __m512i __m512bh), so GCC's reinterpret_cast between them is a
 // no-op here and must drop to identity - reinterpret_cast cannot convert
 // between struct types. GCC needs the real cast between distinct vector types.

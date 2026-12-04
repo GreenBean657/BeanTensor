@@ -2,10 +2,11 @@
  * @file matmul_tests.cpp
  * @author GreenBean
  * @brief Matmul tests - framework-free assertion suite.
+ *
  * Covers CPU GEMM across the full dtype family, batched rank-3 matmul, argument validation,
- * and GPU GEMM (rocBLAS/cuBLAS, packed dtypes, int8, integer fallback kernels) when a backend and device exist.
- * @version 0.1
- * @date 2026-10-18
+ * and GPU GEMM (rocBLAS/cuBLAS, packed dtypes, INT8, integer fallback kernels) when a backend and device exist.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

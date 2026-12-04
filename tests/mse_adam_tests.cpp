@@ -2,20 +2,21 @@
  * @file mse_adam_tests.cpp
  * @author GreenBean
  * @brief MSE + Adam tests — framework-free assertion suite.
- * Covers: mse forward values (rank 1/2/3, fp32/fp64/fp16/int32/packed,
+ *
+ * Covers: mse forward values (rank 1/2/3, FP32/FP64/FP16/INT32/packed,
  * free-function form, error paths), mse backward vs hand-computed
  * d/dpred = 2*(pred-target)/numel (leaf and chained-through-matmul, the
  * intermediate-delta probe, per-call grad dtype override, targets never
- * receiving a gradient), Adam (bias-correction hand check against an fp64
+ * receiving a gradient), Adam (bias-correction hand check against an FP64
  * reference mirror, constant-gradient trajectory, convergence on a quadratic
  * via the mse -> backward -> adam_step loop, error paths, mixed grad dtype),
  * and — when a backend + device exist — the same checks on the GPU plus
- * CPU/GPU parity. Storage-dtype coverage: mse backward on fp16/bf16 (narrowing
+ * CPU/GPU parity. Storage-dtype coverage: mse backward on FP16/BF16 (narrowing
  * store), packed x2 (per-lane, packed grad dtype), every integer width
- * (truncation toward zero, unsigned clamp, int8 clamp, int64 max narrowing
- * guard); Adam trajectories on fp16/bf16/packed x2 against an fp64 mirror.
- * @version 0.1
- * @date 2026-10-26
+ * (truncation toward zero, unsigned clamp, INT8 clamp, INT64 max narrowing
+ * guard); Adam trajectories on FP16/BF16/packed x2 against an FP64 mirror.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

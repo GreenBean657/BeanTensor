@@ -2,14 +2,10 @@
  * @file ActivationsCudaShared.h
  * @author GreenBean
  * @brief CUDA-side shared helpers for the split activation translation units
- * (relu, softmax_ce): grid constants, grid sizing, device FP32->BF16
- * narrowing, and int4x2 pack/unpack helpers.
- * Divergent twin of Math/Activations/ActivationsHipShared.h — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing,
- * same NaN propagation, same wrap integer adds.
- * @version 0.1
- * @date 2026-10-22
+ * (relu, softmax_ce): grid constants, grid sizing, device FP32 -> BF16
+ * narrowing, and INT4x2 pack/unpack helpers.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -47,7 +43,7 @@ namespace BeanTensor::Tensors::detail::activations_gpu {
     }
 
     /**
-     * Narrow FP32 to BF16 mirroring the CPU unaccel pathway: FP32-subnormal
+     * Narrows FP32 -> BF16, mirroring the CPU unaccel pathway: FP32-subnormal
      * inputs flush to signed zero, everything else rounds RNE.
      * @brief FP32 -> BF16 narrowing with CPU-matching flush.
      * @param f FP32 value to narrow.
@@ -63,12 +59,12 @@ namespace BeanTensor::Tensors::detail::activations_gpu {
         return __float2bfloat16_rn(f);
     }
 
-    // --------------------------- int4x2 helpers ---------------------------
+    // --------------------------- INT4x2 helpers ---------------------------
 
     /**
      * Low 4 bits, sign-extended from bit 3.
-     * @brief Sign-extended low nibble of a packed int4 pair.
-     * @param v Packed int4 pair.
+     * @brief Sign-extended low nibble of a packed INT4 pair.
+     * @param v Packed INT4 pair.
      * @return Low nibble in [-8, 7].
      */
     __device__ __forceinline__ int32_t dev_int4_lo(const int4x2_t v) {
@@ -78,8 +74,8 @@ namespace BeanTensor::Tensors::detail::activations_gpu {
 
     /**
      * High 4 bits, sign-extended from bit 3.
-     * @brief Sign-extended high nibble of a packed int4 pair.
-     * @param v Packed int4 pair.
+     * @brief Sign-extended high nibble of a packed INT4 pair.
+     * @param v Packed INT4 pair.
      * @return High nibble in [-8, 7].
      */
     __device__ __forceinline__ int32_t dev_int4_hi(const int4x2_t v) {
@@ -89,10 +85,10 @@ namespace BeanTensor::Tensors::detail::activations_gpu {
 
     /**
      * Only the low 4 bits of each input survive, so out-of-range sums wrap.
-     * @brief Pack two signed values into an int4 pair (modular, low 4 bits each).
+     * @brief Pack two signed values into an INT4 pair (modular, low 4 bits each).
      * @param lo Value for the low nibble.
      * @param hi Value for the high nibble.
-     * @return Packed int4 pair.
+     * @return Packed INT4 pair.
      */
     __device__ __forceinline__ int4x2_t dev_pack_int4(const int32_t lo, const int32_t hi) {
         return static_cast<int4x2_t>(static_cast<uint8_t>((lo & 0xF) | ((hi & 0xF) << 4)));

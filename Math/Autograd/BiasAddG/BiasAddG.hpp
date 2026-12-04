@@ -1,9 +1,9 @@
 /**
  * @file BiasAddG.hpp
  * @author GreenBean
- * @brief CPU only build fall back for bias_add backward - throws and does nothing else.
- * @version 0.1
- * @date 2026-10-20
+ * @brief CPU-only build fallback for bias_add backward.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

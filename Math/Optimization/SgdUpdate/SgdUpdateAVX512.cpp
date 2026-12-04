@@ -1,11 +1,9 @@
 /**
  * @file SgdUpdateAVX512.cpp
  * @author GreenBean
- * @brief AVX512F kernels for sgd_update (fp32/fp64).
- * Compiled with -mavx512f -mavx512dq -mf16c; execution is gated at runtime via
- * sgd_update_avx512_available().
- * @version 0.1
- * @date 2026-10-20
+ * @brief AVX512F kernels for sgd_update (FP32/FP64).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <immintrin.h>
 
@@ -15,9 +13,8 @@
 namespace BeanTensor::Math::Optimization {
 
     /**
-     * Cached runtime variable - Gates AVX512F sgd_update kernels on CPU support.
-     * @brief AVX512F verification, for sgd_update kernels.
-     * @return T/F - AVX512F is supported by the CPU.
+     * @brief AVX512F verification for the sgd_update kernels.
+     * @return True when AVX512F is supported by the CPU.
      */
     bool sgd_update_avx512_available() {
         return IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512F);
@@ -26,7 +23,6 @@ namespace BeanTensor::Math::Optimization {
     /**
      * In-place SGD step over [begin, end): w[i] = fma(neg_lr, g[i], w[i]), 16 lanes per iteration.
      * Remainder lanes run once under a mask; masked-off lanes are never touched.
-     * @note Computes w[i] += neg_lr * g[i]. Fused multiply-add, single rounding.
      * @brief AVX512F in-place SGD range kernel (FP32).
      * @param w Weights, updated in place.
      * @param g Gradients, read only.
@@ -53,7 +49,6 @@ namespace BeanTensor::Math::Optimization {
     /**
      * In-place SGD step over [begin, end): w[i] = fma(neg_lr, g[i], w[i]), 8 lanes per iteration.
      * Remainder lanes run once under a mask; masked-off lanes are never touched.
-     * @note Computes w[i] += neg_lr * g[i]. Fused multiply-add, single rounding.
      * @brief AVX512F in-place SGD range kernel (FP64).
      * @param w Weights, updated in place.
      * @param g Gradients, read only.

@@ -2,11 +2,8 @@
  * @file SoftmaxGHIP.cpp
  * @author GreenBean
  * @brief HIP/ROCm backend for standalone softmax backward.
- * Divergent twin of Math/Autograd/SoftmaxG/SoftmaxGCUDA.cu — the two backends
- * are written separately per project rule (no HIP-only unification), but must
- * stay behaviorally identical.
- * @version 0.1
- * @date 2026-10-28
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -26,8 +23,10 @@ namespace BeanTensor::Tensors::detail {
 
     namespace {
         /**
+         * @internal
          * Per-row softmax backward kernel: recompute y from x, reduce dy*y over
          * the row, then write dx = y * (dy - rowsum). One block per row.
+         * @endinternal
          * @brief HIP per-row softmax backward kernel.
          */
         template<typename T, typename Acc>

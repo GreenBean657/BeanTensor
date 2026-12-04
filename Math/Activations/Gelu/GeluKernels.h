@@ -14,9 +14,9 @@
  *   NaN -> NaN, +Inf -> +Inf, -Inf -> 0,
  *   x >= +c -> x, x <= -c -> 0,
  *   with c chosen where erf(c/sqrt(2)) rounds to +1 in the compute width
- *   (c = 5.7 for fp32, c = 9.0 for fp64).
- * @version 0.1
- * @date 2026-11-10
+ *   (c = 5.7 for FP32, c = 9.0 for FP64).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -52,38 +52,38 @@ namespace BeanTensor::Math::Activations {
     [[nodiscard]] bool gelu_avx512_available();
 
     /**
-     * Computes out[i] = gelu(in[i]) over [begin, end).  The fp32/fp64 SIMD
+     * Computes out[i] = gelu(in[i]) over [begin, end).  The FP32/FP64 SIMD
      * variants use a lane-wise polynomial erf (A&S 7.1.26) with the same
      * saturation branches as the scalar kernel, so the tiers stay within the
      * activation family's documented tolerance.
-     * @brief AVX2 range GELU (fp32).
+     * @brief AVX2 range GELU (FP32).
      */
     void gelu_f32_range_avx2(float32_t*, const float32_t*, size_t, size_t);
 
     /**
-     * Computes out[i] = gelu(in[i]) over [begin, end).  The fp32/fp64 SIMD
+     * Computes out[i] = gelu(in[i]) over [begin, end).  The FP32/FP64 SIMD
      * variants use a lane-wise polynomial erf (A&S 7.1.26) with the same
      * saturation branches as the scalar kernel, so the tiers stay within the
      * activation family's documented tolerance.
-     * @brief AVX2 range GELU (fp64).
+     * @brief AVX2 range GELU (FP64).
      */
     void gelu_f64_range_avx2(float64_t*, const float64_t*, size_t, size_t);
 
     /**
-     * Computes out[i] = gelu(in[i]) over [begin, end).  The fp32/fp64 SIMD
+     * Computes out[i] = gelu(in[i]) over [begin, end).  The FP32/FP64 SIMD
      * variants use a lane-wise polynomial erf (A&S 7.1.26) with the same
      * saturation branches as the scalar kernel, so the tiers stay within the
      * activation family's documented tolerance.
-     * @brief AVX512F range GELU (fp32).
+     * @brief AVX512F range GELU (FP32).
      */
     void gelu_f32_range_avx512(float32_t*, const float32_t*, size_t, size_t);
 
     /**
-     * Computes out[i] = gelu(in[i]) over [begin, end).  The fp32/fp64 SIMD
+     * Computes out[i] = gelu(in[i]) over [begin, end).  The FP32/FP64 SIMD
      * variants use a lane-wise polynomial erf (A&S 7.1.26) with the same
      * saturation branches as the scalar kernel, so the tiers stay within the
      * activation family's documented tolerance.
-     * @brief AVX512F range GELU (fp64).
+     * @brief AVX512F range GELU (FP64).
      */
     void gelu_f64_range_avx512(float64_t*, const float64_t*, size_t, size_t);
 

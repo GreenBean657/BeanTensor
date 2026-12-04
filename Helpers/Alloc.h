@@ -1,17 +1,12 @@
 /**
  * @file Alloc.h
  * @author GreenBean
- * @brief Single funnel for every project CPU buffer allocation. TSAN intercepts
- * aligned_alloc and strictly enforces the C11 rule that the size must be a
- * multiple of the alignment; glibc tolerates unrounded sizes, so any raw
- * aligned_alloc(64, odd_size) aborts under TSAN before tests even start.
- * All project CPU buffers must be allocated through bt_aligned_alloc, which
- * rounds the size up to a 64-byte multiple so the C11 contract always holds.
- * Raw aligned_alloc is banned project-wide and enforced by
- * Verifications/aligned_alloc_banned.sh.
- *
- * @version 0.2
- * @date 2026-11-30
+ * @brief Manager for CPU buffer allocation.
+ * @internal
+ * Enforced by the Verifications/aligned_alloc_banned.sh file.
+ * @endinternal
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 

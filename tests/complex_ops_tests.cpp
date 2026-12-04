@@ -2,11 +2,12 @@
  * @file complex_ops_tests.cpp
  * @author GreenBean
  * @brief Linear algebra and activation ops tests - framework-free assertion suite.
+ *
  * Covers bias_add, relu and softmax_ce across the full dtype family on CPU (SIMD tiers, FP32-compute pathway,
- * integer wrap semantics, int4x2 per-nibble), threaded paths, argument validation,
+ * integer wrap semantics, INT4x2 per-nibble), threaded paths, argument validation,
  * and the GPU kernels when a backend and device exist.
- * @version 0.1
- * @date 2026-10-18
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

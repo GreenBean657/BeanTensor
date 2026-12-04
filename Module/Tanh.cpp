@@ -2,8 +2,8 @@
  * @file Tanh.cpp
  * @author GreenBean
  * @brief Tanh layer implementation: forward delegates to Tensor::tanh.
- * @version 0.2
- * @date 2026-11-05
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include "Module/Tanh.h"
 
@@ -26,8 +26,10 @@ namespace BeanTensor::Modules {
     }
 
     /**
+     * @internal
      * Parameter values are overwritten from the file's tensor records after
      * construction; this only establishes shapes and registry.
+     * @endinternal
      * @param spec Architecture spec for this node only.
      * @return The constructed module.
      * @throws ErrorHandling::CorruptFile a hyperparameter is missing, malformed, or out of range.

@@ -2,9 +2,9 @@
  * @file BceWithLogitsGCPU.cpp
  * @author GreenBean
  * @brief CPU backend for bce_with_logits backward (stable sigmoid form), plus
- * the backward trampoline.
- * @version 0.1
- * @date 2026-11-10
+ * the node entry point.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>

@@ -1,18 +1,18 @@
 /**
  * @file GeluGAVX512.cpp
  * @author GreenBean
- * @brief AVX512F kernels for GELU backward (fp32).
- * Compiled with -mavx512f -mavx512dq -mf16c; execution is gated at runtime via
- * gelu_g_avx512_available().
+ * @brief AVX512F kernels for GELU backward (FP32).
  *
  * The SIMD path uses the A&S 7.1.26 polynomial-erf derivative evaluated lane-wise
  * with std::exp.  Vector loads/stores amortize memory traffic; the arithmetic is
  * lane-wise scalar so the result stays within the polynomial's documented
  * absolute error bound.
- * @internal The fp64 kernel lives in GeluGAVX512F64.cpp, which
- * carries the -ffp-contract=off bit-parity pin this TU must not have.
- * @version 1.0
- * @date 2026-11-10
+ * @internal
+ * The FP64 kernel lives in GeluGAVX512F64.cpp, which carries the
+ * no-FMA-contraction bit-parity pin this FP32 TU does not share.
+ * @endinternal
+ * @version 1.0.1
+ * @date 2026-12-03
  */
 #include <immintrin.h>
 
@@ -25,7 +25,7 @@ namespace BeanTensor::Math::Autograd {
     /**
      * Cached through IncludedCPUFeatures(); callers gate every AVX512 kernel on this.
      * @brief AVX512F verification, for GELU backward kernels.
-     * @return T/F - AVX512F is supported by the CPU.
+     * @return True when the CPU supports AVX512F.
      */
     bool gelu_g_avx512_available() {
         return IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512F);
@@ -34,7 +34,7 @@ namespace BeanTensor::Math::Autograd {
     /**
      * Computes dx[i] = dy[i] * gelu'(x[i]) over [begin, end), 16 lanes per step.
      * The tail runs under a lane mask.  Uses the polynomial-erf derivative backend.
-     * @brief AVX512F range GELU backward (fp32).
+     * @brief AVX512F range GELU backward (FP32).
      * @param dx Output gradient buffer.
      * @param x Forward input buffer.
      * @param dy Upstream gradient buffer.

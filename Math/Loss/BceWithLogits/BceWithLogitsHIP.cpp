@@ -2,11 +2,8 @@
  * @file BceWithLogitsHIP.cpp
  * @author GreenBean
  * @brief HIP/ROCm backend for the bce_with_logits op (stable logit-form BCE).
- * Divergent twin of Math/Loss/BceWithLogits/BceWithLogitsCUDA.cu — the two
- * backends are written separately per project rule, but must stay
- * behaviorally identical.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>

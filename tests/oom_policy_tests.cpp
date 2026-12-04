@@ -6,11 +6,8 @@
  * H2DFallback, CheckpointAndThrow), the append-only diagnostic log, config
  * validation, and the fake compute-dispatcher boundary test seam. Transfer
  * integration tests run only when a GPU runtime is available.
- *
- * CUDA execution is verified via gpu-test.sh. The HIP code path is built when
- * USE_HIP is enabled.
- * @version 0.1
- * @date 2026-11-14
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <atomic>
 #include <cstring>

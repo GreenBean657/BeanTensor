@@ -1,9 +1,9 @@
 /**
  * @file TensorOps.hpp
  * @author GreenBean
- * @brief CPU only build fall back for GPU tensor ops - throws and does nothing else.
- * @version 0.1
- * @date 2026-10-17
+ * @brief CPU-only build fallback for the GPU tensor ops.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 #include <cstdint>

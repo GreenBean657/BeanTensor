@@ -2,7 +2,8 @@
  * @file BatchNormCPU.cpp
  * @author GreenBean
  * @brief CPU backend for batch normalization. Hosts the Tensor::batch_norm
- * method definition (mirrors how Tensor::mean lives in MeanCPU.cpp).
+ * method definition.
+ * @internal
  * Train-mode forward is a per-channel two-phase kernel: phase 1 accumulates
  * per-channel sum and sum-of-squares in the working precision (thread
  * partials merged in chunk order via the launch_reduce idiom), phase 2
@@ -12,12 +13,13 @@
  * mean/invstd come from the running buffers (invstd = 1/sqrt(var + eps) in
  * the working precision) and only the output is written. All arithmetic
  * follows Math/Normalization/BatchNorm/BatchNormShared.h verbatim. Train mode
- * with any requires_grad operand wires the batch_norm_g_node backward
- * trampoline (Math/Autograd/BatchNormG/) onto the output; eval mode with
- * any requires_grad operand wires batch_norm_g_eval_node, stashing raw
- * pointers to the two running buffers in the node's saved-tensor slots.
- * @version 0.6
- * @date 2026-10-30
+ * with any requires_grad operand wires the batch_norm_g_node backward node
+ * (Math/Autograd/BatchNormG/) onto the output; eval mode with any
+ * requires_grad operand wires batch_norm_g_eval_node, stashing raw pointers
+ * to the two running buffers in the node's saved-tensor slots.
+ * @endinternal
+ * @version 0.6.1
+ * @date 2026-12-03
  */
 #include <cstddef>
 #include <cstdint>
@@ -43,9 +45,9 @@ namespace BeanTensor::Tensors::detail {
 
     namespace {
         /**
-         * Identity for fp32/fp64 storage, unaccel widen for fp16/bf16 lanes.
+         * Identity for FP32/FP64 storage, unaccel widen for FP16/BF16 lanes.
          * @brief Widen one storage element into the working precision W.
-         * @tparam W Working precision (fp32 unless the storage is fp64).
+         * @tparam W Working precision (FP32 unless the storage is FP64).
          * @tparam T Storage element type.
          */
         template<typename W, typename T>
@@ -58,7 +60,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Identity for fp32/fp64 storage, RNE narrow for fp16/bf16 lanes.
+         * Identity for FP32/FP64 storage, RNE narrow for FP16/BF16 lanes.
          * @brief Narrow one working-precision value into the storage dtype T.
          * @tparam T Storage element type.
          * @tparam W Working precision.
@@ -73,14 +75,16 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Phase 1 chunks per-channel sum/sum-of-squares partials in W (merged
          * on the caller in chunk order after the drain); phase 2 normalizes
          * into out and blends the running buffers in the pinned three-step
          * order, all futures registered on every tensor the tasks touch so a
          * destroy-before-sync drains them first.
+         * @endinternal
          * @brief CPU train-mode batch normalization forward for one storage type.
          * @tparam T Storage element type.
-         * @tparam W Working precision: fp64 for fp64 storage, fp32 otherwise.
+         * @tparam W Working precision: FP64 for FP64 storage, FP32 otherwise.
          */
         template<typename T, typename W>
         void batch_norm_train_typed(const Tensor& x, const Tensor& gamma, const Tensor& beta,
@@ -150,6 +154,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * No reduction phase and no buffer writes: per-channel mean and
          * invstd = 1/sqrt(var + eps) are precomputed from the running buffers
          * on the HOST into shared vectors the chunk workers capture (the
@@ -160,9 +165,10 @@ namespace BeanTensor::Tensors::detail {
          * tensor this operation named drains these chunk tasks before its
          * storage can be freed (and the chain stays uniform with the train
          * path, which does mutate the buffers).
+         * @endinternal
          * @brief CPU eval-mode batch normalization forward for one storage type.
          * @tparam T Storage element type.
-         * @tparam W Working precision: fp64 for fp64 storage, fp32 otherwise.
+         * @tparam W Working precision: FP64 for FP64 storage, FP32 otherwise.
          */
         template<typename T, typename W>
         void batch_norm_eval_typed(const Tensor& x, const Tensor& gamma, const Tensor& beta,
@@ -198,13 +204,15 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * Dispatches on dtype to the typed kernel: fp64 accumulates in
-     * fp64, everything else in fp32 (fp16/bf16 lanes widen/narrow through the
+     * Dispatches on dtype to the typed kernel: FP64 accumulates in
+     * FP64, everything else in FP32 (FP16/BF16 lanes widen/narrow through the
      * unaccel pathway, RNE on store). Train mode runs the two-phase reduction
      * + normalize and blends the running buffers; eval mode reads per-channel
-     * mean/invstd from the running buffers and leaves them untouched. Private
-     * member extraction happens here — the typed helpers below are not
+     * mean/invstd from the running buffers and leaves them untouched.
+     * @internal
+     * Private member extraction happens here; the typed helpers are not
      * friends.
+     * @endinternal
      * @brief CPU batch normalization forward.
      * @param x Contiguous rank-2/4 input, float dtype, CPU device.
      * @param gamma Rank-1 per-channel scale, x's dtype.

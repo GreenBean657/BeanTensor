@@ -1,12 +1,12 @@
 /**
  * @file BeanTensor.h
  * @author GreenBean
- * @brief The umbrella header: one include pulls in the whole public surface
- * — tensors, every module, the DataLoader, metrics, the RNG, CSV loading,
- * and .bt serialization — and the short namespace aliases (nn, data, io,
- * metrics, rnd) turn the deeply nested project namespaces into something a
- * training script actually wants to type. C++ is a first-class user of this
- * library; this header is the front door.
+ * @brief One include pulls in the whole public surface: tensors, every
+ * module, the DataLoader, metrics, the RNG, CSV loading, and .bt
+ * serialization.
+ *
+ * The short namespace aliases (nn, data, io, metrics, rnd) shorten the
+ * deeply nested project namespaces.
  *
  * Typical use:
  *     #include "BeanTensor.h"
@@ -14,8 +14,8 @@
  *     auto net = nn::make_sequential(std::make_unique<nn::Linear>(784, 128),
  *                                    std::make_unique<nn::Relu>(),
  *                                    std::make_unique<nn::Linear>(128, 10));
- * @version 0.2
- * @date 2026-11-10
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 

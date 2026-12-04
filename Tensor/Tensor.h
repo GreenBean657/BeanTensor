@@ -2,8 +2,8 @@
  * @file Tensor.h
  * @author GreenBean
  * @brief Tensor class declaration: dtype, shape, device and buffer ownership.
- * @version 0.5.1
- * @date 2026-11-18
+ * @version 0.5.2
+ * @date 2026-12-03
  */
 #pragma once
 #define BT_TENSOR_MAX_DIMS 4
@@ -105,8 +105,7 @@ namespace BeanTensor::Tensors {
 
 #if defined(BEANTENSOR_TEST_FAULT_INJECTION)
         /**
-         * Test-only fault-injection seam for device transfers. Compiled only
-         * when BEANTENSOR_TEST_FAULT_INJECTION is defined.
+         * Test-only fault-injection seam for device transfers.
          * @brief Inject deterministic transfer failures.
          */
         struct TransferFaultInjection {
@@ -139,8 +138,8 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * Convert device enum to text - when a device is unexplored, default to Unknown.
-     * @brief Convert Enum Device to a string representation.
+     * @brief Convert a Device enum to text.
+     * An unrecognized value maps to "Unknown".
      * @param device Device source to check.
      * @return String representation of the device source.
      */
@@ -165,15 +164,16 @@ namespace BeanTensor::Tensors {
     };
 
     /**
-     * Owned per-node metadata for the indexing/view backward nodes — the data
-     * the fixed Node payload cannot hold. Heap-allocated and owned by its Node
-     * (deleted with it: Tensor's destructor, move assignment and node re-wiring
-     * all delete the Node, which deletes this). Index TENSORS never live here —
-     * they ride in Node::_saved per the existing ownership pattern (borrowed,
-     * must outlive backward()). extra_parents extends the graph-parent list
-     * past BT_TENSOR_MAX_PARENTS for cat (its input count is unbounded); those
-     * pointers are borrowed exactly like Node::_inputs.
      * @brief Tagged owned metadata payload for indexing/view autograd nodes.
+     * @internal
+     * Heap-allocated and owned by its Node (deleted with it: Tensor's
+     * destructor, move assignment and node re-wiring all delete the Node,
+     * which deletes this). Index tensors never live here — they ride in
+     * Node::_saved per the existing ownership pattern (borrowed, must outlive
+     * backward()). extra_parents extends the graph-parent list past
+     * BT_TENSOR_MAX_PARENTS for cat (its input count is unbounded); those
+     * pointers are borrowed exactly like Node::_inputs.
+     * @endinternal
      */
     struct NodeMeta {
         NodeMetaTag tag = NodeMetaTag::None;
@@ -196,8 +196,8 @@ namespace BeanTensor::Tensors {
     // Defined ahead of Tensor: Tensor's inline destructor and move assignment
     // delete their owned Node, which requires the complete type.
     struct alignas(8) Node {
-        // Trampolines receive the owning Node so they can read per-op state
-        // (_scalar, _saved, _meta) without a bit-cast channel through _inputs.
+        // Backward functions receive the owning Node so they can read per-op
+        // state (_scalar, _saved, _meta) without a bit-cast channel through _inputs.
         void (*_backward_fn)(Node*, Tensor*, Tensor**, size_t, DataTypes::DType);
         float64_t _scalar; // Tensor-scalar operand of the op; zero when the op has none.
         Tensor* _inputs[BT_TENSOR_MAX_PARENTS];
@@ -336,7 +336,7 @@ namespace BeanTensor::Tensors {
 
         /**
          * Copy the pending task futures under the mutation lock. Readers that
-         * only need a point-in-time dependency set (e.g. backward trampolines
+         * only need a point-in-time dependency set (e.g. backward functions
          * capturing deps before submit) must use this instead of reading
          * pending_tasks directly — the vector mutates concurrently.
          * @brief Locked snapshot of the pending task futures.
@@ -347,8 +347,7 @@ namespace BeanTensor::Tensors {
         }
 
         /**
-         * @brief Sync Threaded Tensor tasks.
-         * Manually force a resync of this Tensor, blocking the calling thread until all pending operations are complete. Used for multithreaded syncs.
+         * @brief Wait for all pending operations on this tensor to complete.
          * @note Safe to call multiple times. An error from a pending task is
          * thrown once; the task list is drained regardless, so a later sync()
          * does not rethrow it.
@@ -374,9 +373,9 @@ namespace BeanTensor::Tensors {
         }
 
         /**
-         * Give multiple, vectorized futures. Used for multithreaded syncs.
-         * @note Do not use this for single futures, use give_future().
-         * @param futures Vectorized futures.
+         * @brief Queue multiple futures onto this tensor's pending task list.
+         * @note For a single future, use give_future().
+         * @param futures Futures to queue.
          */
         void give_futures(const std::vector<std::shared_future<void>>& futures) const {
             const auto lock = std::lock_guard{pending_tasks_mutex()};
@@ -384,9 +383,9 @@ namespace BeanTensor::Tensors {
         }
 
         /**
-         * Give a singular, non-vectorized future. Used for multithreaded syncs.
-         * @note Do not use for multiple futures, use give_futures().
-         * @param future Future to give.
+         * @brief Queue one future onto this tensor's pending task list.
+         * @note For multiple futures, use give_futures().
+         * @param future Future to queue.
          */
         void give_future(const std::shared_future<void>& future) const {
             const auto lock = std::lock_guard{pending_tasks_mutex()};
@@ -394,21 +393,21 @@ namespace BeanTensor::Tensors {
         }
 
         /**
-         * Get the shape of a tensor.
-         * @return std::string representing the shape.
+         * @brief String form of this tensor's shape.
+         * @return The shape, e.g. {2, 3}.
          */
         [[nodiscard]] std::string shape_to_string() const;
 
         /**
-         *
-         * @return String showing this tensor's contents.
+         * @brief String form of this tensor's contents.
+         * @return The elements, formatted per dimension.
          */
         [[nodiscard]] std::string contents_to_string() const;
 
         /**
-         * Make a copy of this tensor.
-         * @param hard_copy Should the clone share the same pointer?
-         * @return New Tensor.
+         * @brief Make a copy of this tensor.
+         * @param hard_copy Deep-copy the buffer (true) or share it as a view (false).
+         * @return The cloned tensor.
          */
         [[nodiscard]] Tensor clone(bool hard_copy = true);
 
@@ -435,10 +434,10 @@ namespace BeanTensor::Tensors {
          * both devices: the call queues the conversion and returns; the dtype
          * flip and any clamp error materialize at sync(). Back-to-back
          * conversions of different tensors overlap on the thread pool.
-         * Packed dtypes (Float16x2/BFloat16x2) preserve numel/shape: unpacked->packed
-         * duplicates the value into both lanes, packed->unpacked converts the first lane.
+         * Packed dtypes (Float16x2/BFloat16x2) preserve numel/shape: unpacked -> packed
+         * duplicates the value into both lanes, packed -> unpacked converts the first lane.
          * Mask semantics: the UInt8 0/1 mask produced by equal() casts to float
-         * through the generic integer->float pathway, so false -> 0.0 and
+         * through the generic integer -> float pathway, so false -> 0.0 and
          * true -> 1.0 exactly (0 and 1 are representable in every float
          * dtype, so no clamp error can occur); accuracy =
          * equal(pred, labels).convert_dtype(Float32).mean() is therefore exact.
@@ -727,10 +726,10 @@ namespace BeanTensor::Tensors {
          * (Math/Autograd/GradDType.h) and the update proceeds on the copy —
          * no MismatchedDTypes throw. Async on both devices: the update queues
          * onto the thread pool and errors materialize at sync().
-         * Compute contract: fp32/fp64 use a single fma rounding (AVX2/AVX512
-         * kernels when the CPU supports them); fp16/bf16 widen to fp32, fmaf,
+         * Compute contract: FP32/FP64 use a single fma rounding (AVX2/AVX512
+         * kernels when the CPU supports them); FP16/BF16 widen to FP32, fmaf,
          * narrow RNE; packed x2 dtypes compute per lane; integer dtypes compute
-         * in fp64, clamp to the dtype range, and narrow round-toward-zero — at
+         * in FP64, clamp to the dtype range, and narrow round-toward-zero — at
          * sub-1 magnitudes negative updates truncate up toward 0 while positive
          * ones truncate down (asymmetric by up to 1), and a NaN update leaves
          * the integer element unchanged.
@@ -759,9 +758,9 @@ namespace BeanTensor::Tensors {
          * verified sizeof layout does not grow. The moments persist across
          * calls; the map entry dies with the process, and this tensor must
          * outlive the optimizer's use of it (the same raw-pointer discipline
-         * as backward()'s graph parents). Float kinds only (fp32/fp64 in
-         * their storage width, fp16/bf16 and the lanes of packed x2 widened
-         * to fp32 with RNE narrowing, exactly like sgd_update's compute
+         * as backward()'s graph parents). Float kinds only (FP32/FP64 in
+         * their storage width, FP16/BF16 and the lanes of packed x2 widened
+         * to FP32 with RNE narrowing, exactly like sgd_update's compute
          * contract); integer kinds throw ErrorHandling::NotImplemented, as
          * Adam's moment math is float-only. When grad's dtype differs from
          * this tensor's, a private copy converts into the weight dtype via
@@ -1035,9 +1034,9 @@ namespace BeanTensor::Tensors {
 
         /**
          * Sum of every element, reduced to a shape-{1} tensor of the same dtype
-         * and device. Accumulation: fp32 in fp32, fp64 in fp64, fp16/bf16 in
-         * widened fp32 (RNE narrow on store), packed x2 per-lane fp32, integers
-         * in a uint64 modular accumulator (wrap; bit-identical across backends
+         * and device. Accumulation: FP32 in FP32, FP64 in FP64, FP16/BF16 in
+         * widened FP32 (RNE narrow on store), packed x2 per-lane FP32, integers
+         * in a UINT64 modular accumulator (wrap; bit-identical across backends
          * and chunkings). Float reduction order is backend-defined, so float
          * sums are not guaranteed bit-identical between CPU/SIMD/GPU tiers.
          * Blocks before returning (the merge happens on the caller thread).
@@ -1064,9 +1063,9 @@ namespace BeanTensor::Tensors {
 
         /**
          * Arithmetic mean of every element, reduced to a shape-{1} tensor of
-         * this tensor's dtype and device. Accumulation: fp32 in fp32, fp64 in
-         * fp64, fp16/bf16 widened to fp32 (RNE narrow on store), packed x2
-         * dtypes per-lane fp32, integers in fp64 and narrowed by
+         * this tensor's dtype and device. Accumulation: FP32 in FP32, FP64 in
+         * FP64, FP16/BF16 widened to FP32 (RNE narrow on store), packed x2
+         * dtypes per-lane FP32, integers in FP64 and narrowed by
          * truncate-toward-zero with clamping to the dtype range (a NaN mean
          * stores 0, as there is no integer NaN; values past 2^53 in magnitude
          * can lose low bits). Float reduction order is backend-defined, so
@@ -1108,12 +1107,12 @@ namespace BeanTensor::Tensors {
          * running_mean and running_var are rank-1 with C channels and share
          * this tensor's dtype; the operands must be distinct tensors — no
          * operand may alias the input or another operand. Statistics
-         * accumulate in fp64 for fp64 input,
-         * fp32 otherwise (fp16/bf16 included — no fp64 kernel math for half
+         * accumulate in FP64 for FP64 input,
+         * FP32 otherwise (FP16/BF16 included — no FP64 kernel math for half
          * inputs, output dtype preserved). The normalization arithmetic and
          * the running-stat blend follow a pinned op order (see
          * Math/Normalization/BatchNorm/BatchNormShared.h) that every backend
-         * reproduces bit-for-bit; float-reduction accumulation order is
+         * follows bit-for-bit; float-reduction accumulation order is
          * backend-defined, as for sum/mean. eps and momentum are float64_t at
          * the API and narrowed once into the kernel working precision.
          * Syncs this tensor at entry, then syncs gamma, beta and the running
@@ -1218,7 +1217,7 @@ namespace BeanTensor::Tensors {
         [[nodiscard]] uint64_t argmax() const;
 
         /**
-         * Index of the maximum element along one axis, written as int64 indices into an output tensor.
+         * Index of the maximum element along one axis, written as INT64 indices into an output tensor.
          * The output holds one index per slice orthogonal to `axis`, in this tensor's shape with the
          * reduced dimension removed (a rank-1 input reduces to shape {1}). PyTorch-compatible NaN rule:
          * NaN beats every non-NaN value, so the first NaN along the axis wins when present; otherwise the
@@ -1254,7 +1253,7 @@ namespace BeanTensor::Tensors {
          * ? 1 : 0, as a UInt8 tensor of this tensor's shape and device (DType
          * has no Bool; UInt8 is the smallest dtype with full
          * conversion/reduction support, so the mask feeds convert_dtype() and
-         * mean() directly). Float comparison follows IEEE == on widened fp64
+         * mean() directly). Float comparison follows IEEE == on widened FP64
          * keys: NaN never equals anything (not even NaN), and -0.0 equals
          * 0.0. Packed dtypes (Float16x2/BFloat16x2) widen both lanes and are
          * equal only when both lanes are; Int4x2 compares raw bytes.
@@ -1284,11 +1283,11 @@ namespace BeanTensor::Tensors {
          * effectively blocks before returning (same as matmul()). A failure
          * drained by that move is re-queued on the result as a poisoned
          * future and still surfaces at its next sync().
-         * Compute contract: fp32/fp64 add in their storage width (AVX2/AVX512
+         * Compute contract: FP32/FP64 add in their storage width (AVX2/AVX512
          * kernels when the CPU supports them, bit-identical to scalar);
-         * fp16/bf16 widen to fp32, add, narrow RNE; packed x2 dtypes compute
+         * FP16/BF16 widen to FP32, add, narrow RNE; packed x2 dtypes compute
          * per lane; integer dtypes add modularly (wrap, same contract as the
-         * integer sum kernels); int4x2 wraps per nibble. When either operand
+         * integer sum kernels); INT4x2 wraps per nibble. When either operand
          * has requires_grad=true the output joins the computation graph
          * (bias_add_G backward: dx = dy, dbias = column-sums of dy).
          * @brief Out-of-place per-row bias add along the last dimension.
@@ -1316,7 +1315,7 @@ namespace BeanTensor::Tensors {
          * this[i]. NaN propagates (the comparison is false for NaN) and -0.0
          * survives, on every backend and dispatch tier (the AVX kernels use
          * max(zero, x), whose unordered result is exactly x). Unsigned integer
-         * dtypes copy through; int4x2 clamps per nibble. Async on both devices;
+         * dtypes copy through; INT4x2 clamps per nibble. Async on both devices;
          * effectively blocks before returning (same move-drain as bias_add,
          * with drained failures re-queued on the result, surfacing at its
          * next sync()).
@@ -1378,7 +1377,7 @@ namespace BeanTensor::Tensors {
          *         or kernel == 0.
          * @throws ErrorHandling::NotImplemented Non-contiguous operand, or a half-
          *         precision GPU operand (the GPU path does not support half dtypes);
-         *         calling backward() with a half gradient dtype on a float32/float64
+         *         calling backward() with a half gradient dtype on an FP32/FP64
          *         GPU result also throws NotImplemented.
          */
         [[nodiscard]] Tensor avg_pool2d(uint32_t kernel) const &;
@@ -1396,7 +1395,7 @@ namespace BeanTensor::Tensors {
          *         kernel == 0, or stride == 0.
          * @throws ErrorHandling::NotImplemented Non-contiguous operand, or a half-
          *         precision GPU operand (the GPU path does not support half dtypes);
-         *         calling backward() with a half gradient dtype on a float32/float64
+         *         calling backward() with a half gradient dtype on an FP32/FP64
          *         GPU result also throws NotImplemented.
          */
         [[nodiscard]] Tensor avg_pool2d(uint32_t kernel, uint32_t stride) const &;
@@ -1429,8 +1428,8 @@ namespace BeanTensor::Tensors {
          * shape/dtype/device where each row sums to 1. Computed as
          * exp(x - row_max) / sum(exp(x - row_max)); a NaN logit poisons its
          * whole row. Packed logits dtypes unpack each element's two lanes as
-         * consecutive classes. Accumulation: fp32 for fp32/fp16/bf16/packed
-         * logits, fp64 for fp64 and integer logits. Integer outputs
+         * consecutive classes. Accumulation: FP32 for FP32/FP16/BF16/packed
+         * logits, FP64 for FP64 and integer logits. Integer outputs
          * clamp/truncate and map NaN to 0. Blocks before returning.
          * When this tensor has requires_grad=true the output joins the
          * computation graph (softmax_G backward: dx = y * (dy - rowsum(dy*y)),
@@ -1456,14 +1455,14 @@ namespace BeanTensor::Tensors {
         /**
          * Numerically-stable softmax cross-entropy over the class dimension:
          * this must be rank-2 (rows x classes) logits; targets must be rank-1
-         * with one integer class index per row (any integer dtype; int4x2 uses
+         * with one integer class index per row (any integer dtype; INT4x2 uses
          * the low nibble). Returns the mean loss in a shape-{1} tensor of this
          * tensor's dtype and device: per row, loss = m + log(sum(exp(x - m))) -
          * x_target with m = row max; a NaN logit makes that row's loss NaN.
          * Packed logits dtypes (Float16x2/BFloat16x2) and Int4x2 unpack each
          * element's two lanes as consecutive classes (effective class count is
-         * 2 x shape[1]). Accumulation: fp32 for fp32/fp16/bf16/packed logits,
-         * fp64 for fp64 and integer logits; rows merge in fp64. The stored mean
+         * 2 x shape[1]). Accumulation: FP32 for FP32/FP16/BF16/packed logits,
+         * FP64 for FP64 and integer logits; rows merge in FP64. The stored mean
          * narrows to the logits dtype (RNE for floats, both lanes for packed,
          * clamp+truncate for integers — a NaN mean stores 0, as there is no
          * integer NaN). A target index outside [0, classes) throws
@@ -1500,11 +1499,11 @@ namespace BeanTensor::Tensors {
          * to a shape-{1} tensor of this tensor's dtype and device. this and
          * target must have identical shapes and dtypes, share a device, and be
          * contiguous (a loss does not broadcast). Accumulation follows the
-         * mean()/softmax_ce taxonomy: fp32 in fp32, fp64 in fp64, fp16/bf16
-         * widened to fp32 (RNE narrow on store), the lanes of packed x2 dtypes
-         * and the nibbles of int4x2 are logical elements of the same single
+         * mean()/softmax_ce taxonomy: FP32 in FP32, FP64 in FP64, FP16/BF16
+         * widened to FP32 (RNE narrow on store), the lanes of packed x2 dtypes
+         * and the nibbles of INT4x2 are logical elements of the same single
          * scalar mean (dividing by 2 * numel, stored duplicated into both
-         * lanes like softmax_ce's mean), integer dtypes accumulate in fp64
+         * lanes like softmax_ce's mean), integer dtypes accumulate in FP64
          * and narrow by clamp + truncate (a NaN mean stores 0). Float
          * reduction order is backend-defined, so the loss is not guaranteed
          * bit-identical between CPU/GPU tiers. Blocks before returning (the
@@ -1537,8 +1536,8 @@ namespace BeanTensor::Tensors {
         /**
          * Binary cross-entropy loss (probability form), rank-agnostic: out =
          * mean of -y*log(p̂) - (1-y)*log(1-p̂) over ALL elements, where p̂ =
-         * clamp(p, eps, 1-eps). For fp32-compute dtypes (fp32 and the widened
-         * fp16/bf16/packed paths) eps = 1e-7; for fp64 eps = 1e-15. The same
+         * clamp(p, eps, 1-eps). For FP32-compute dtypes (FP32 and the widened
+         * FP16/BF16/packed paths) eps = 1e-7; for FP64 eps = 1e-15. The same
          * clamped p̂ is used in backward, so the two contracts agree by
          * construction. this and target must have identical shapes and dtypes,
          * share a device, and be contiguous (a loss does not broadcast). Target
@@ -1619,18 +1618,18 @@ namespace BeanTensor::Tensors {
          * output of that same dtype. The scalar overloads take a float64_t
          * scalar that is narrowed ONCE into this tensor's dtype under the
          * PERMISSIVE convert contract (Math/Autograd/GradDType.h): floats
-         * round RNE (halfs through an fp32 intermediate), floats-to-ints
+         * round RNE (halfs through an FP32 intermediate), floats-to-ints
          * truncate toward zero and clamp to the dtype range with NaN -> 0,
          * packed dtypes duplicate the narrowed value into both lanes, and
-         * int4x2 clamps to [-8, 7] per nibble (both nibbles).
+         * INT4x2 clamps to [-8, 7] per nibble (both nibbles).
          *
-         * Compute contract: fp32/fp64 compute in their storage width with a
-         * single rounding; fp16/bf16 (and the lanes of Float16x2/BFloat16x2)
-         * widen to fp32, compute, and narrow RNE through the same unaccel
-         * pathway as the conversion dispatcher (BF16 flush-to-zero on fp32
-         * subnormal inputs, fp16 overflow clamps to +/-65504, NaN/Inf per the
+         * Compute contract: FP32/FP64 compute in their storage width with a
+         * single rounding; FP16/BF16 (and the lanes of Float16x2/BFloat16x2)
+         * widen to FP32, compute, and narrow RNE through the same unaccel
+         * pathway as the conversion dispatcher (BF16 flush-to-zero on FP32
+         * subnormal inputs, FP16 overflow clamps to +/-65504, NaN/Inf per the
          * ConversionClampMethod flag semantics); integer add/sub/mul wrap
-         * modularly through the unsigned twin (int4x2 wraps per nibble);
+         * modularly through the unsigned twin (INT4x2 wraps per nibble);
          * integer div truncates toward zero with division by zero yielding 0
          * and min/-1 yielding min (wrap) — never UB; float div is IEEE
          * (x/0 -> +/-inf, 0/0 -> NaN). pow requires a float-kind dtype
@@ -1823,7 +1822,7 @@ namespace BeanTensor::Tensors {
          * pow requires a float-kind dtype (Float16/BFloat16/Float16x2/
          * BFloat16x2/Float32/Float64); integer pow throws
          * ErrorHandling::NotImplemented. Float-kind bases/exponents compute
-         * per the widening contract: halfs widen to fp32, std::pow, narrow
+         * per the widening contract: halfs widen to FP32, std::pow, narrow
          * RNE. IEEE edge semantics come from the backend libm (e.g. negative
          * base with non-integer exponent -> NaN, 0^0 -> 1).
          * @brief Elementwise power with NumPy-style broadcasting.
@@ -1869,8 +1868,8 @@ namespace BeanTensor::Tensors {
         [[nodiscard]] Tensor pow(const float64_t&) && = delete;
         /**
          * Float kinds only — integer exp throws ErrorHandling::NotImplemented.
-         * fp16/bf16 (and packed lanes) widen to fp32, std::exp, narrow RNE;
-         * fp32/fp64 exp in their storage width. Overflow yields +inf.
+         * FP16/BF16 (and packed lanes) widen to FP32, std::exp, narrow RNE;
+         * FP32/FP64 exp in their storage width. Overflow yields +inf.
          * @brief Elementwise exponential.
          * @return New tensor, same shape/dtype/device as this.
          * @throws ErrorHandling::NotImplemented Non-contiguous tensor, or integer dtype.
@@ -1889,8 +1888,8 @@ namespace BeanTensor::Tensors {
         [[nodiscard]] Tensor exp() && = delete;
         /**
          * Float kinds only — integer log throws ErrorHandling::NotImplemented.
-         * fp16/bf16 (and packed lanes) widen to fp32, std::log, narrow RNE;
-         * fp32/fp64 log in their storage width. IEEE edges come from the
+         * FP16/BF16 (and packed lanes) widen to FP32, std::log, narrow RNE;
+         * FP32/FP64 log in their storage width. IEEE edges come from the
          * library: log(0) is -inf, log of a negative is NaN.
          * @brief Elementwise natural logarithm.
          * @return New tensor, same shape/dtype/device as this.
@@ -1910,8 +1909,8 @@ namespace BeanTensor::Tensors {
         [[nodiscard]] Tensor log() && = delete;
         /**
          * Float kinds only — integer sigmoid throws ErrorHandling::NotImplemented.
-         * fp16/bf16 (and packed lanes) widen to fp32, 1/(1+exp(-x)), narrow RNE;
-         * fp32/fp64 sigmoid in their storage width. Large positive/negative inputs
+         * FP16/BF16 (and packed lanes) widen to FP32, 1/(1+exp(-x)), narrow RNE;
+         * FP32/FP64 sigmoid in their storage width. Large positive/negative inputs
          * saturate to 1/0 without overflow.
          * @brief Elementwise sigmoid.
          * @return New tensor, same shape/dtype/device as this.
@@ -1931,8 +1930,8 @@ namespace BeanTensor::Tensors {
         [[nodiscard]] Tensor sigmoid() && = delete;
         /**
          * Float kinds only — integer tanh throws ErrorHandling::NotImplemented.
-         * fp16/bf16 (and packed lanes) widen to fp32, 1 - 2/(exp(2x)+1), narrow RNE;
-         * fp32/fp64 tanh in their storage width. Large positive/negative inputs
+         * FP16/BF16 (and packed lanes) widen to FP32, 1 - 2/(exp(2x)+1), narrow RNE;
+         * FP32/FP64 tanh in their storage width. Large positive/negative inputs
          * saturate to +/-1 without overflow.
          * @brief Elementwise hyperbolic tangent.
          * @return New tensor, same shape/dtype/device as this.
@@ -1953,8 +1952,8 @@ namespace BeanTensor::Tensors {
 
         /**
          * Float kinds only — integer GELU throws ErrorHandling::NotImplemented.
-         * fp16/bf16 (and packed lanes) widen to fp32, compute
-         * 0.5*x*(1+erf(x/sqrt(2))), narrow RNE; fp32/fp64 compute in their
+         * FP16/BF16 (and packed lanes) widen to FP32, compute
+         * 0.5*x*(1+erf(x/sqrt(2))), narrow RNE; FP32/FP64 compute in their
          * storage width.  Large positive inputs saturate to x, large negative
          * inputs saturate to 0; gelu(-Inf) == 0 and gelu(+Inf) == +Inf.
          * @brief Elementwise Gaussian error linear unit.
@@ -2057,12 +2056,12 @@ namespace BeanTensor::Tensors {
          */
         void check_element_span(size_t elem_offset, size_t bytes) const;
 
-        //Multi-dimensional array data
+        // Multi-dimensional array data
         size_t shape[BT_TENSOR_MAX_DIMS]{}; // Indexes
         size_t dims[BT_TENSOR_MAX_DIMS]{}; // Strides
         size_t ndim = 0; // Length of shape (number of indexes)
-        size_t numel = 0; // Flat number of elements, as if it was 1D.
-        size_t nbytes = 0; // Number of bytes taken by the tensor data, NOT the tensor itself.
+        size_t numel = 0; // Flat number of elements, as if rank 1.
+        size_t nbytes = 0; // Number of bytes taken by the tensor data, not the tensor itself.
         size_t offset = 0; // How far in the data is this tensor's beginning? Used for views of other tensors.
 
         mutable std::vector<std::shared_future<void>> pending_tasks;
@@ -2086,30 +2085,30 @@ namespace BeanTensor::Tensors {
 #ifdef USE_HIP
         hipStream_t stream = nullptr; // hipStream_t for GPUs
 #elif defined(USE_CUDA)
-        cudaStream_t stream = nullptr; // cudaStream_t for GPUS
+        cudaStream_t stream = nullptr; // cudaStream_t for GPUs
 #else
-        void* stream = nullptr; // unused on CPU references
+        void* stream = nullptr; // Unused on CPU builds
 #endif
 
-        void* data{}; //CPU/GPU data pointer. Actual tensor data.
+        void* data{}; // CPU/GPU data pointer. Actual tensor data.
 
         Tensor* grad = nullptr; // Accumulated gradient tensor. If this tensor requires gradients, this is where they are stored.
         Node* node = nullptr; // The node that represents this tensor in the computation graph.
         Tensor* parents[BT_TENSOR_MAX_PARENTS]{}; // The parent tensors of this tensor. Used for backpropagation.
 
-        std::vector<Tensor*> children{}; // Should anyone be informed this tensor was killed?
+        std::vector<Tensor*> children{}; // Child views to notify when this tensor dies or is overwritten.
         std::vector<Tensor*> view_parents{}; // Tensors whose data this tensor views. Deregistered on death/move.
 
         DataTypes::DType dtype = DataTypes::DType::Float32; // Data type of the tensor
 
         Device device = Device::CPU; // What device owns the tensor?
 
-        // Alignment > 1 byte with 1 byte decreases size verus scattered pools.
+        // Alignment > 1 byte with 1 byte decreases size versus scattered pools.
         bool owns_data = true; // Does this tensor own its data? If not, it is a view of another tensor.
         bool is_contiguous = true; // Is this tensor contiguous in memory? If not, it is a view of another tensor.
         bool requires_grad = false; // Does this tensor require gradients?
         uint8_t n_parents = 0; // Number of parents of this tensor.
-        bool is_leaf = true; // Is this tensor a leaf in the computation graph? If so, it is a leaf!
+        bool is_leaf = true; // Is this tensor a leaf in the computation graph?
 
         /**
          * Compute the strides of this tensor based on its shape. Should be called after setting shape and ndim.
@@ -2133,7 +2132,7 @@ namespace BeanTensor::Tensors {
         void atomic_transfer_to(Device new_device);
 
         /**
-         * this is the out-shaped delta of a broadcast elementwise op; op is
+         * This tensor is the out-shaped delta of a broadcast elementwise op; op is
          * the operand the delta is being reduced into. See
          * Math/Autograd/ElementwiseG/ElementwiseGShared.h for how the plan's
          * free (size-1 or left-padded missing) operand dims map to full
@@ -2149,7 +2148,7 @@ namespace BeanTensor::Tensors {
          * @param new_shape Vector representing this tensor shape.
          * @param new_dtype New DType of this tensor.
          * @param new_device Device to launch this tensor on.
-         * @param new_grad_status Should this tensor be gradient monitored?
+         * @param new_grad_status Whether this tensor tracks gradients.
          * @throws ErrorHandling::GPUTaskOnCPUBuild Tensor is set to a GPU device on CPU build.
          */
         void set_tensor(const std::vector<size_t>& new_shape,
@@ -2159,20 +2158,20 @@ namespace BeanTensor::Tensors {
         );
 
         /**
-          * Deconstruct CPU data, besides buffer.
-          * @note DOES NOT DECONSTRUCT BUFFER.
+          * Free the CPU data buffer when this tensor owns it.
+          * @note Does not free the convert scratch buffer.
           */
         void kill_cpu_data();
 
         /**
- * Deconstruct the active Scratch Buffer.
- * @note DOES NOT DECONSTRUCT CPU/GPU DATA.
- */
+         * Free the convert scratch buffer.
+         * @note Does not free CPU/GPU data.
+         */
         void kill_buffer();
 
         /**
-         * Deconstruct GPU data, besides buffer.
-         * @note DOES NOT DECONSTRUCT BUFFER.
+         * Free the GPU data buffer when this tensor owns it.
+         * @note Does not free the convert scratch buffer.
          */
         void kill_gpu_data();
 
@@ -2429,7 +2428,7 @@ namespace BeanTensor::Tensors {
          * Accumulate a fresh gradient contribution into Tensor::grad: the
          * first contribution's buffer is adopted (moved); later ones are
          * added elementwise per dtype contract (floats single-rounding add,
-         * halfs widen-add-narrow RNE, packed per lane, integers wrap). When
+         * FP16/BF16 widen-add-narrow RNE, packed per lane, integers wrap). When
          * the existing grad buffer's dtype differs from delta's (a leaf buffer
          * pinned by an earlier backward() call), delta is first converted into
          * the buffer's dtype via the single grad-conversion rule
@@ -2487,7 +2486,7 @@ namespace BeanTensor::Tensors {
          * binary overload: no-op when no input requires gradients, otherwise
          * records all three borrowed parent pointers and sets _n_inputs = 3.
          * @brief Attach a 3-input autograd node to this tensor.
-         * @param backward_fn Backward trampoline invoked as (owning node, output grad, inputs, input count, grad dtype).
+         * @param backward_fn Node entry point invoked as (owning node, output grad, inputs, input count, grad dtype).
          * @param a First input tensor.
          * @param b Second input tensor.
          * @param c Third input tensor.
@@ -2505,7 +2504,7 @@ namespace BeanTensor::Tensors {
          * like direct ones. No-op when no input requires gradients — the meta
          * is deleted in that case (ownership always passes in).
          * @brief Attach an N-input autograd node with owned metadata.
-         * @param backward_fn Backward trampoline invoked as (owning node, output grad, inputs, input count, grad dtype).
+         * @param backward_fn Node entry point invoked as (owning node, output grad, inputs, input count, grad dtype).
          * @param inputs Every forward input tensor (borrowed; must outlive backward()).
          * @param meta Owned metadata payload; adopted by the node, or deleted on no-op.
          */

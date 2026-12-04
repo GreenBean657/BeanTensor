@@ -2,11 +2,11 @@
  * @file AutogradShared.h
  * @author GreenBean
  * @brief Helpers shared across the autograd backward ops (grad_acc, relu_g,
- * bias_add_g, softmax_ce_g, transpose_last2): half/packed/int4 lane widening
+ * bias_add_g, softmax_ce_g, transpose_last2): half/packed/INT4 lane widening
  * and packing, plus the threaded launchers used by more than one op.
  * Header-only: everything here is a template or inline.
- * @version 0.2
- * @date 2026-10-25
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -23,10 +23,10 @@
 
 namespace BeanTensor::Tensors::detail::autograd_shared {
     /**
-     * Dispatches at compile time: fp16 and bf16 each use their own unaccel conversion.
-     * @brief Widen one fp16/bf16 lane to fp32 (unaccel pathway, untracked).
+     * Dispatches at compile time: FP16 and BF16 each use their own unaccel conversion.
+     * @brief Widen one FP16/BF16 lane -> FP32 (unaccel pathway, untracked).
      * @param v Half-width lane value.
-     * @return The lane widened to fp32.
+     * @return The lane widened to FP32.
      */
     template<typename H>
     [[nodiscard]] float32_t widen_lane(const H& v) {
@@ -38,8 +38,8 @@ namespace BeanTensor::Tensors::detail::autograd_shared {
     }
 
     /**
-     * Dispatches at compile time: fp16 and bf16 each use their own unaccel conversion.
-     * @brief Narrow one fp32 accumulator to fp16/bf16 (unaccel pathway, untracked/PERMISSIVE).
+     * Dispatches at compile time: FP16 and BF16 each use their own unaccel conversion.
+     * @brief Narrow one FP32 accumulator -> FP16/BF16 (unaccel pathway, untracked/PERMISSIVE).
      * @param v FP32 accumulator value.
      * @return The value narrowed to H, RNE.
      */
@@ -58,12 +58,12 @@ namespace BeanTensor::Tensors::detail::autograd_shared {
      */
     template<typename P> struct packed_lane;
     /**
-     * Explicit specialization for the packed fp16 pair: each lane is a float16_t.
+     * Explicit specialization for the packed FP16 pair: each lane is a float16_t.
      * @brief packed_lane specialization mapping float16x2_t to its lane type float16_t.
      */
     template<> struct packed_lane<float16x2_t> { using type = float16_t; };
     /**
-     * Explicit specialization for the packed bf16 pair: each lane is a bfloat16_t.
+     * Explicit specialization for the packed BF16 pair: each lane is a bfloat16_t.
      * @brief packed_lane specialization mapping bfloat16x2_t to its lane type bfloat16_t.
      */
     template<> struct packed_lane<bfloat16x2_t> { using type = bfloat16_t; };
@@ -120,12 +120,12 @@ namespace BeanTensor::Tensors::detail::autograd_shared {
         }
     }
 
-    // --------------------------- int4x2 helpers ---------------------------
+    // --------------------------- INT4x2 helpers ---------------------------
 
     /**
      * Low 4 bits, sign-extended from bit 3.
-     * @brief Sign-extended low nibble of a packed int4 pair.
-     * @param v Packed int4 pair.
+     * @brief Sign-extended low nibble of a packed INT4 pair.
+     * @param v Packed INT4 pair.
      * @return Low nibble in [-8, 7].
      */
     [[nodiscard]] inline int32_t int4_lo(const int4x2_t v) {
@@ -135,8 +135,8 @@ namespace BeanTensor::Tensors::detail::autograd_shared {
 
     /**
      * High 4 bits, sign-extended from bit 3.
-     * @brief Sign-extended high nibble of a packed int4 pair.
-     * @param v Packed int4 pair.
+     * @brief Sign-extended high nibble of a packed INT4 pair.
+     * @param v Packed INT4 pair.
      * @return High nibble in [-8, 7].
      */
     [[nodiscard]] inline int32_t int4_hi(const int4x2_t v) {
@@ -146,10 +146,10 @@ namespace BeanTensor::Tensors::detail::autograd_shared {
 
     /**
      * Only the low 4 bits of each input survive, so out-of-range values wrap.
-     * @brief Pack two signed values into an int4 pair (modular, low 4 bits each).
+     * @brief Pack two signed values into an INT4 pair (modular, low 4 bits each).
      * @param lo Value for the low nibble.
      * @param hi Value for the high nibble.
-     * @return Packed int4 pair.
+     * @return Packed INT4 pair.
      */
     [[nodiscard]] inline int4x2_t pack_int4(const int32_t lo, const int32_t hi) {
         return Intrinsics::detail::bit_cast_memcpy<int4x2_t>(

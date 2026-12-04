@@ -2,8 +2,8 @@
  * @file FlattenG.h
  * @author GreenBean
  * @brief Entry point for flatten backward: dx = reshape(dy, x.shape()).
- * @version 0.1
- * @date 2026-10-28
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -15,7 +15,7 @@ namespace BeanTensor::Tensors {
     namespace detail {
 
         /**
-         * @brief Backward trampoline for flatten; matches Node::_backward_fn's
+         * @brief Node entry point for flatten; matches Node::_backward_fn's
          * signature. The leading Node* is the owning node; the trailing DType is the
          * calling backward()'s assigned gradient dtype.
          */

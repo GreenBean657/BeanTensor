@@ -1,11 +1,10 @@
 /**
  * @file Elementwise.h
  * @author GreenBean
- * @brief Entry point for elementwise arithmetic ops with broadcasting (cpu vs gpu):
+ * @brief Entry point for elementwise arithmetic ops with broadcasting (CPU and GPU):
  * add, sub, mul, div, pow (tensor-tensor and tensor-scalar), exp, log (unary).
- * Equality/comparison lives in Math/Compare (owned by the metrics mission).
- * @version 0.3
- * @date 2026-10-28
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -41,6 +40,8 @@ namespace BeanTensor::Tensors {
 
     namespace detail {
         /**
+         * @brief Broadcast execution plan shared by the CPU and GPU backends.
+         * @internal
          * Fixed 4 entries == BT_TENSOR_MAX_DIMS (the macro lives in Tensor.h, which
          * includes this header, so it cannot be referenced here; a static_assert in
          * ElementwiseShared.h pins the match). a_strides/b_strides are ELEMENT
@@ -48,7 +49,7 @@ namespace BeanTensor::Tensors {
          * broadcast dims, the operand's own stride otherwise. exact means both
          * operands share the output shape, so both element offsets equal the flat
          * index. Trivially copyable: passed to GPU kernels by value.
-         * @brief Broadcast execution plan shared by the CPU and GPU backends.
+         * @endinternal
          */
         struct ElementwiseBcast {
             size_t out_shape[4];

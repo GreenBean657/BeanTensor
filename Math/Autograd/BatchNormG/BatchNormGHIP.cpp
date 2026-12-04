@@ -10,18 +10,13 @@
  * sum(dy * x_hat), dbeta = sum(dy) and the pinned dx element formula; the
  * eval launcher reads per-channel mean/invstd from the saved running buffers
  * (graph constants) and uses the pinned eval dx element with no train
- * correction terms. Every non-reduction expression reproduces
+ * correction terms. Every non-reduction expression matches
  * Math/Autograd/BatchNormG/BatchNormGShared.h and
  * Math/Normalization/BatchNorm/BatchNormShared.h verbatim (the dev_* twins
- * below are expression-for-expression copies; -ffp-contract=off on this TU
- * bars contraction). Delta buffers carry grad_dtype by construction, narrowed
- * from the working precision once on store. Divergent twin of
- * BatchNormGCUDA.cu — same fp32/fp64 compute widths, same RNE narrowing.
- * @internal This TU must keep -ffp-contract=off in the SAME COMPILE_OPTIONS
- * entry as its --offload-arch=native property (the clobber rule documented in
- * the batchnorm comment block in CMakeLists).
- * @version 0.1
- * @date 2026-12-02
+ * below are expression-for-expression copies). Delta buffers carry grad_dtype
+ * by construction, narrowed from the working precision once on store.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -44,12 +39,12 @@ namespace BeanTensor::Tensors::detail {
     namespace {
         /**
          * Identity when the storage matches the working precision, device
-         * widen for fp16/bf16 lanes, explicit conversion otherwise (dy arrives
+         * widen for FP16/BF16 lanes, explicit conversion otherwise (dy arrives
          * in grad_dtype and converts into W — narrowing included, e.g. an
-         * fp64 delta against fp32 storage). Device twin of the CPU backward's
+         * FP64 delta against FP32 storage). Device twin of the CPU backward's
          * to_working (BatchNormGCPU.cpp).
          * @brief Widen one storage element into the working precision W.
-         * @tparam W Working precision (fp32 unless the input storage is fp64).
+         * @tparam W Working precision (FP32 unless the input storage is FP64).
          * @tparam T Storage element type.
          * @param v Element.
          * @return The element in W.
@@ -69,8 +64,8 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Identity when the working precision matches the storage, RNE narrow
-         * for fp16/bf16 lanes (bf16 through the CPU-matching flush), explicit
-         * narrowing conversion otherwise (RNE fp64 -> fp32, the same result
+         * for FP16/BF16 lanes (BF16 through the CPU-matching flush), explicit
+         * narrowing conversion otherwise (RNE FP64 -> FP32, the same result
          * the PERMISSIVE grad-conversion rule produces). Device twin of the
          * CPU backward's from_working.
          * @brief Narrow one working-precision value into the storage dtype T.
@@ -355,11 +350,11 @@ namespace BeanTensor::Tensors::detail {
          * narrowing), M through per_channel_count. The means/invstds/sum
          * scratch is launcher-local alloc/free; the free syncs the device, and
          * the explicit stream sync leaves every requested delta complete
-         * before the launcher returns (the node trampoline accumulates right
+         * before the launcher returns (the node entry point accumulates right
          * after).
          * @brief Host-side HIP train-mode batch_norm backward for one storage/grad type pair.
          * @tparam T Input storage element type.
-         * @tparam W Working precision: fp64 for fp64 storage, fp32 otherwise.
+         * @tparam W Working precision: FP64 for FP64 storage, FP32 otherwise.
          * @tparam G Grad storage element type (grad_dtype).
          * @param a Device argument pack (offset-applied device pointers).
          */
@@ -399,7 +394,7 @@ namespace BeanTensor::Tensors::detail {
          * Same scratch/sync discipline as the train launcher.
          * @brief Host-side HIP eval-mode batch_norm backward for one storage/grad type pair.
          * @tparam T Input storage element type.
-         * @tparam W Working precision: fp64 for fp64 storage, fp32 otherwise.
+         * @tparam W Working precision: FP64 for FP64 storage, FP32 otherwise.
          * @tparam G Grad storage element type (grad_dtype).
          * @param a Device argument pack (offset-applied device pointers).
          */
@@ -436,8 +431,8 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * in_dtype picks the working precision (fp64 storage accumulates in fp64,
-     * everything else in fp32); grad_dtype picks the delta storage. An
+     * in_dtype picks the working precision (FP64 storage accumulates in FP64,
+     * everything else in FP32); grad_dtype picks the delta storage. An
      * unsupported dtype throws ErrorHandling::NotImplemented (the forward only
      * supports float inputs, so grad_dtype outside the float set is refused).
      * @brief GPU train-mode batch_norm backward.

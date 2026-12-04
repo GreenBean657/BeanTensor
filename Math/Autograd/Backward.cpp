@@ -4,9 +4,9 @@
  * @brief Tensor gradient plumbing: ensure_grad, accumulate_grad, wire_node,
  * zero_grad, set_grad_dtype (with its validate_grad_dtype precheck), and
  * backward() (reverse-mode backpropagation, Kahn's algorithm over consumer
- * counts). accumulate_grad dispatches to the grad_acc cpu/gpu backends.
- * @version 0.4
- * @date 2026-11-14
+ * counts). accumulate_grad dispatches to the grad_acc CPU/GPU backends.
+ * @version 0.4.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <limits>
@@ -101,7 +101,7 @@ namespace BeanTensor::Tensors {
      * that requires grad, allocates a Node recording backward_fn and the input pointers
      * (non-owning: the inputs must outlive this tensor), and replaces any stale node.
      * @brief Attach an autograd node to this (output) tensor.
-     * @param backward_fn Backward trampoline invoked as (owning node, output grad, inputs, input count, grad dtype).
+     * @param backward_fn Node entry point invoked as (owning node, output grad, inputs, input count, grad dtype).
      * @param a First input tensor.
      * @param b Optional second input tensor; nullptr for a unary op.
      */
@@ -154,7 +154,7 @@ namespace BeanTensor::Tensors {
      * then adopts). Parents are borrowed raw pointers — they must outlive
      * backward().
      * @brief Attach an N-input autograd node with owned metadata.
-     * @param backward_fn Backward trampoline invoked as (owning node, output grad, inputs, input count, grad dtype).
+     * @param backward_fn Node entry point invoked as (owning node, output grad, inputs, input count, grad dtype).
      * @param inputs Every forward input tensor.
      * @param meta Owned metadata payload; adopted by the node, or deleted on no-op.
      */

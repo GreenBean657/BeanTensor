@@ -2,8 +2,8 @@
  * @file GemmAVX2.cpp
  * @author GreenBean
  * @brief AVX2+FMA GEMM row-range kernels.
- * @version 0.1
- * @date 2026-10-18
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include "Math/LinearAlgebra/MatMul/GemmKernels.h"
 
@@ -16,9 +16,9 @@
 namespace BeanTensor::Math::LinearAlgebra {
 
     /**
-     * Cached runtime variable - Gates AVX2+FMA GEMM kernels on CPU support.
-     * @brief AVX2 && FMA verification, for GEMM kernels.
-     * @return T/F - AVX2 && FMA is supported by the CPU.
+     * Cached on first call; gates the AVX2+FMA GEMM kernels on CPU support.
+     * @brief AVX2+FMA verification for the GEMM kernels.
+     * @return True when the CPU supports AVX2 and FMA.
      */
     bool gemm_avx2_available() noexcept {
         static const auto supported = IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX2) &&
@@ -206,7 +206,7 @@ namespace BeanTensor::Math::LinearAlgebra {
         }
 
         /**
-         * Sign-extend a packed int4x2 byte's lo nibble (bits [3:0]) or hi
+         * Sign-extend a packed INT4x2 byte's lo nibble (bits [3:0]) or hi
          * nibble (bits [7:4]) to s16. Exact for 4-bit two's complement.
          * @brief Scalar nibble extract + sign-extend to int16_t.
          */
@@ -216,7 +216,7 @@ namespace BeanTensor::Math::LinearAlgebra {
         }
 
         /**
-         * Sign-extend a packed int4x2 byte's hi nibble (bits [7:4]) to s16.
+         * Sign-extend a packed INT4x2 byte's hi nibble (bits [7:4]) to s16.
          * Exact for 4-bit two's complement.
          * @brief Scalar hi-nibble extract + sign-extend to int16_t.
          * @param v The packed byte.
@@ -228,7 +228,7 @@ namespace BeanTensor::Math::LinearAlgebra {
         }
 
         /**
-         * Both nibble lanes of 16 packed int4x2 bytes (16 C columns), widened
+         * Both nibble lanes of 16 packed INT4x2 bytes (16 C columns), widened
          * to s16 for VPMADDWD. Values in [-8,7] are exact in s16.
          * @brief Lo and hi nibble planes of 16 packed bytes, as s16 lanes.
          */
@@ -260,7 +260,7 @@ namespace BeanTensor::Math::LinearAlgebra {
          * Scalar C row i, columns [j_begin, n), per-lane wrap semantics
          * (uint32_t accumulate per lane, nibble truncation on store), matching
          * the vector accumulators bit-exactly.
-         * @brief Scalar int4x2 column tail for one row.
+         * @brief Scalar INT4x2 column tail for one row.
          */
         void gemm_row_tail_i4x2(const int4x2_t* a, const int4x2_t* b, int4x2_t* c, const size_t k, const size_t n,
                                 const size_t i, const size_t j_begin) {
@@ -387,12 +387,12 @@ namespace BeanTensor::Math::LinearAlgebra {
         }
 
         /**
-         * 16 columns x ROWS rows for uint16 via the sign-flip offset trick:
+         * 16 columns x ROWS rows for UINT16 via the sign-flip offset trick:
          * with a' = a - 32768 (a XOR 0x8000 as s16) and likewise b',
          *   sum(a*b) = sum(a'*b') + 32768*(sum(a') + sum(b')) + k*2^30 (mod 2^32).
          * acc accumulates sum(a'*b') via VPMADDWD; bsum accumulates sum(b')
          * per column (madd against ones); asum accumulates sum(a') per row as
-         * a wrapping scalar. 32768*x mod 2^32 == (uint32)x << 15 and
+         * a wrapping scalar. 32768*x mod 2^32 == (UINT32)x << 15 and
          * k*2^30 mod 2^32 == (k mod 4) << 30. All corrections are exact mod 2^32.
          * @brief 16xROWS block kernel, unsigned 16-bit A and B.
          */
@@ -458,7 +458,7 @@ namespace BeanTensor::Math::LinearAlgebra {
         /**
          * 8 columns x ROWS rows for 32-bit inputs. VPMULLD keeps the low 32
          * bits, which are sign-agnostic, so one implementation serves both
-         * int32 and uint32 with wrapping VPPADDD accumulation.
+         * INT32 and UINT32 with wrapping VPPADDD accumulation.
          * @brief 8xROWS block kernel, 32-bit A and B, mod-2^32 arithmetic.
          */
         template<typename T, size_t ROWS>
@@ -514,14 +514,14 @@ namespace BeanTensor::Math::LinearAlgebra {
         }
 
         /**
-         * 16 columns x ROWS rows for packed int4x2: two independent i8-like
+         * 16 columns x ROWS rows for packed INT4x2: two independent i8-like
          * GEMMs (lo-nibble lane and hi-nibble lane) sharing the row loads.
          * Both B k-rows of a k-pair are nibble-split and widened to s16, then
          * interleaved with unpacklo/hi so one VPMADDWD against the broadcast
          * (a_lane[kk], a_lane[kk+1]) pair covers two k-slices, exactly like
          * gemm_block_w8. acc[lane][part] holds 32-bit wrapping sums; store
          * truncates each lane to its nibble, never a saturating pack.
-         * @brief 16xROWS block kernel, packed int4x2 A and B, per-lane wrap.
+         * @brief 16xROWS block kernel, packed INT4x2 A and B, per-lane wrap.
          */
         template<size_t ROWS>
         void gemm_block_i4x2(const int4x2_t* a, const int4x2_t* b, int4x2_t* c, const size_t k, const size_t n,
@@ -732,12 +732,12 @@ namespace BeanTensor::Math::LinearAlgebra {
         }
 
         /**
-         * Row-range driver for packed int4x2 A and B. Processes 4 rows at a time
+         * Row-range driver for packed INT4x2 A and B. Processes 4 rows at a time
          * with gemm_block_i4x2<4>, then single-row blocks, then scalar column
          * tails. Runs two independent signed-4-bit GEMMs in one pass; the lo
          * nibble lane of each packed input byte forms one output matrix, the hi
          * nibble lane the other.
-         * @brief Row-range GEMM (packed int4x2, per-lane wrapping accumulate).
+         * @brief Row-range GEMM (packed INT4x2, per-lane wrapping accumulate).
          * @param a Row-major A, m x k packed bytes; only rows [row_begin, row_end) are read.
          * @param b Row-major B, k x n packed bytes.
          * @param c Row-major C, m x n packed bytes; only rows [row_begin, row_end) are written.
@@ -780,7 +780,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j]. Public wrapper around the internal kernel to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j].
      */
     void gemm_i8_rows_avx2(const int8_t* a, const int8_t* b, int8_t* c,
                            const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -798,7 +798,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j]. Public wrapper around the internal kernel to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j].
      */
     void gemm_u8_rows_avx2(const uint8_t* a, const uint8_t* b, uint8_t* c,
                            const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -816,7 +816,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j]. Public wrapper around the internal kernel to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j].
      */
     void gemm_i16_rows_avx2(const int16_t* a, const int16_t* b, int16_t* c,
                             const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -834,7 +834,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j]. Public wrapper around the internal kernel to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j].
      */
     void gemm_u16_rows_avx2(const uint16_t* a, const uint16_t* b, uint16_t* c,
                             const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -852,7 +852,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^32. Public wrapper around the internal kernel to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^32.
      */
     void gemm_i32_rows_avx2(const int32_t* a, const int32_t* b, int32_t* c,
                             const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -870,7 +870,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^32. Public wrapper around the internal kernel to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^32.
      */
     void gemm_u32_rows_avx2(const uint32_t* a, const uint32_t* b, uint32_t* c,
                             const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -888,7 +888,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^64. Public wrapper around the internal kernel to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^64.
      */
     void gemm_i64_rows_avx2(const int64_t* a, const int64_t* b, int64_t* c,
                             const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -906,7 +906,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^64. Public wrapper around the internal kernel to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^64.
      */
     void gemm_u64_rows_avx2(const uint64_t* a, const uint64_t* b, uint64_t* c,
                             const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -918,7 +918,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * of each packed input byte forms one output matrix, the hi nibble lane
      * the other. Accumulates in wrapping 32-bit per lane and truncates each
      * result to its nibble on store.
-     * @brief AVX2 row-range GEMM (packed int4x2, per-lane wrapping accumulate).
+     * @brief AVX2 row-range GEMM (packed INT4x2, per-lane wrapping accumulate).
      * @param a Row-major A, m x k packed bytes; only rows [row_begin, row_end) are read.
      * @param b Row-major B, k x n packed bytes.
      * @param c Row-major C, m x n packed bytes; only rows [row_begin, row_end) are written.
@@ -926,7 +926,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C_lo[i][j] = sum_k lo(A[i][k])*lo(B[k][j]). Public wrapper around the internal kernel to provide a concrete function pointer.
+     * @note Computes C_lo[i][j] = sum_k lo(A[i][k])*lo(B[k][j]).
      */
     void gemm_i4x2_rows_avx2(const int4x2_t* a, const int4x2_t* b, int4x2_t* c,
                              const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {

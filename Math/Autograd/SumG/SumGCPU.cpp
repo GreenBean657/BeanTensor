@@ -1,11 +1,14 @@
 /**
  * @file SumGCPU.cpp
  * @author GreenBean
- * @brief sum backward trampoline (sum_g_node): dx = the scalar seed broadcast
- * to x's shape. The delta is built directly in grad_dtype from device-agnostic
- * tensor ops, so no dedicated cpu/gpu backends exist for this node.
- * @version 0.1
- * @date 2026-10-25
+ * @brief Sum node entry point (sum_g_node): dx = the scalar seed broadcast
+ * to x's shape.
+ * @internal
+ * The delta is built directly in grad_dtype from device-agnostic tensor ops,
+ * so no dedicated CPU/GPU backends exist for this node.
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <utility>
 #include <vector>
@@ -17,6 +20,7 @@
 namespace BeanTensor::Tensors::detail {
 
     /**
+     * @internal
      * inputs is (x). A full-tensor sum's local derivative is 1 for every
      * element, so dx = output_grad (the scalar seed) broadcast to x's shape,
      * built as a ones tensor (allocated in grad_dtype) times the seed. No
@@ -26,7 +30,8 @@ namespace BeanTensor::Tensors::detail {
      * the single conversion rule, is honored through the tensor ops' own
      * dtype contracts). The multiply dispatches on x's device — no device code
      * here. Syncs the tensors it reads.
-     * @brief Backward trampoline for sum.
+     * @endinternal
+     * @brief Node entry point for sum.
      * @param output_grad Gradient of this node's output tensor, in grad_dtype.
      * @param inputs Input tensors of the forward op.
      * @param n_inputs Number of entries in inputs.

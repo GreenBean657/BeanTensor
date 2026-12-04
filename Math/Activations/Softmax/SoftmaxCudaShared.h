@@ -4,8 +4,8 @@
  * @brief CUDA-side shared helpers for the split standalone softmax translation
  * units (forward in SoftmaxCUDA.cu, backward in SoftmaxGCUDA.cu): device-side
  * lane widening/narrowing and row reduction primitives.
- * @version 0.1
- * @date 2026-10-28
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -24,14 +24,14 @@ namespace BeanTensor::Tensors::detail::softmax_gpu_helpers {
     using namespace activations_gpu;
 
     /**
-     * @brief exp() in the accumulator width (expf for fp32, exp for fp64).
+     * @brief exp() in the accumulator width (expf for FP32, exp for FP64).
      */
     __device__ __forceinline__ float32_t acc_exp(const float32_t v) { return expf(v); }
     __device__ __forceinline__ float64_t acc_exp(const float64_t v) { return exp(v); }
 
     /**
-     * fp16/bf16 and packed x2 (lanes unpack as consecutive classes) widen to fp32.
-     * fp64 and the integer dtypes (int4x2 unpacks nibbles as consecutive classes) widen to fp64.
+     * FP16/BF16 and packed x2 (lanes unpack as consecutive classes) widen to FP32.
+     * FP64 and the integer dtypes (INT4x2 unpacks nibbles as consecutive classes) widen to FP64.
      * @brief Widen class j of a logits row to the accumulator.
      * @param row First element of the logits row.
      * @param j Effective class index within the row.
@@ -61,7 +61,7 @@ namespace BeanTensor::Tensors::detail::softmax_gpu_helpers {
     /**
      * Device-safe integer bounds: std::numeric_limits is host-only in nvcc, so
      * the integer clamping path uses these explicit specializations.
-     * @brief Lowest finite value of a plain integer dtype, as fp64.
+     * @brief Lowest finite value of a plain integer dtype, as FP64.
      */
     template<typename T>
     __device__ __forceinline__ float64_t int_dtype_lowest();
@@ -75,7 +75,7 @@ namespace BeanTensor::Tensors::detail::softmax_gpu_helpers {
     template<> __device__ __forceinline__ float64_t int_dtype_lowest<uint64_t>() { return 0.0; }
 
     /**
-     * @brief Highest finite value of a plain integer dtype, as fp64.
+     * @brief Highest finite value of a plain integer dtype, as FP64.
      */
     template<typename T>
     __device__ __forceinline__ float64_t int_dtype_max();

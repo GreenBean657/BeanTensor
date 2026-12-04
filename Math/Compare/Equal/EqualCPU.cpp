@@ -1,12 +1,15 @@
 /**
  * @file EqualCPU.cpp
  * @author GreenBean
- * @brief CPU backend for elementwise equal. Hosts the Tensor::equal method
- * definition (mirrors how Tensor::matmul lives in MatmulCPU.cpp).
+ * @brief CPU backend for elementwise equal.
  * The comparison result is a UInt8 (0/1) mask: DType has no Bool, and UInt8 is
  * the smallest dtype with full conversion/reduction support.
- * @version 0.2.1
- * @date 2026-10-25
+ * @internal
+ * Hosts the Tensor::equal method definition (mirrors how Tensor::matmul lives
+ * in MatmulCPU.cpp).
+ * @endinternal
+ * @version 0.2.2
+ * @date 2026-12-03
  */
 #include <cstdint>
 #include <future>
@@ -27,7 +30,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * IEEE equality via float_eq: NaN never equals anything (not even NaN), -0.0 equals 0.0.
-         * @brief Scalar range equal (fp32/fp64, widened to fp64 keys).
+         * @brief Scalar range equal (FP32/FP64, widened to FP64 keys).
          * @param out Output UInt8 mask.
          * @param a Left input elements.
          * @param b Right input elements.
@@ -42,8 +45,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Lanes widen to fp32 (exact), then compare as fp64 keys.
-         * @brief Scalar range equal (fp16/bf16).
+         * Lanes widen to FP32 (exact), then compare as FP64 keys.
+         * @brief Scalar range equal (FP16/BF16).
          * @param out Output UInt8 mask.
          * @param a Left input elements.
          * @param b Right input elements.
@@ -59,7 +62,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * An element is equal when BOTH widened lanes are equal (NaN lane rules per lane).
-         * @brief Scalar range equal (fp16x2/bf16x2, per-lane).
+         * @brief Scalar range equal (FP16x2/BF16x2, per-lane).
          * @param out Output UInt8 mask.
          * @param a Left input elements.
          * @param b Right input elements.
@@ -96,7 +99,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Both nibbles equal iff the raw bytes are equal.
-         * @brief Scalar range equal (int4x2, raw byte compare).
+         * @brief Scalar range equal (INT4x2, raw byte compare).
          * @param out Output UInt8 mask.
          * @param a Left input elements.
          * @param b Right input elements.

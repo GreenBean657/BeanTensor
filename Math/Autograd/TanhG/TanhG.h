@@ -1,10 +1,10 @@
 /**
  * @file TanhG.h
  * @author GreenBean
- * @brief Backward trampoline for tanh: dx = dy * (1 - t*t), where
+ * @brief Node entry point for tanh: dx = dy * (1 - t*t), where
  * t = tanh(x) is recomputed from the saved forward input.
- * @version 0.2
- * @date 2026-10-28
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -16,7 +16,7 @@ namespace BeanTensor::Tensors {
     namespace detail {
 
         /**
-         * @brief Backward trampoline for tanh; matches Node::_backward_fn's
+         * @brief Node entry point for tanh; matches Node::_backward_fn's
          * signature.
          */
         void tanh_g_node(Node*, Tensor*, Tensor**, size_t, DataTypes::DType);

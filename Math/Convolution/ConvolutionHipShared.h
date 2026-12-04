@@ -2,9 +2,8 @@
  * @file ConvolutionHipShared.h
  * @author GreenBean
  * @brief HIP/ROCm device kernels and host launchers shared by Conv2d forward/backward.
- * Divergent twin of ConvolutionCudaShared.h.
- * @version 0.1
- * @date 2026-10-28
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

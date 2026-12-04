@@ -2,10 +2,10 @@
  * @file SoftmaxShared.h
  * @author GreenBean
  * @brief Helpers shared across the standalone softmax CPU backends (scalar and
- * AVX2/AVX512): half/packed/int4 lane widening and packing, the numerically
+ * AVX2/AVX512): half/packed/INT4 lane widening and packing, the numerically
  * stable per-row softmax kernel, and the threaded row launcher.
- * @version 0.1
- * @date 2026-10-28
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -31,11 +31,11 @@ namespace BeanTensor::Tensors {
         using namespace activations_shared;
 
         /**
-         * @brief Widen class j of a row to fp32 (fp32/fp16/bf16/packed x2 rows;
+         * @brief Widen class j of a row to FP32 (FP32/FP16/BF16/packed x2 rows;
          * packed dtypes unpack each element's lanes as consecutive classes).
          * @param row Logits row.
          * @param j Class index (lane-granular for packed dtypes).
-         * @return Class j widened to fp32.
+         * @return Class j widened to FP32.
          */
         template<typename T>
         [[nodiscard]] float32_t widen_class_f32(const T* row, const size_t j) {
@@ -51,11 +51,11 @@ namespace BeanTensor::Tensors {
         }
 
         /**
-         * @brief Widen class j of a row to fp64 (fp64/integer/int4x2 rows;
-         * int4x2 unpacks each element's nibbles as consecutive classes).
+         * @brief Widen class j of a row to FP64 (FP64/integer/INT4x2 rows;
+         * INT4x2 unpacks each element's nibbles as consecutive classes).
          * @param row Logits row.
-         * @param j Class index (nibble-granular for int4x2).
-         * @return Class j widened to fp64.
+         * @param j Class index (nibble-granular for INT4x2).
+         * @return Class j widened to FP64.
          */
         template<typename T>
         [[nodiscard]] float64_t widen_class_f64(const T* row, const size_t j) {
@@ -132,7 +132,7 @@ namespace BeanTensor::Tensors {
         }
 
         /**
-         * @brief Scalar row softmax for packed x2 / int4x2 rows.
+         * @brief Scalar row softmax for packed x2 / INT4x2 rows.
          * @param row Logits row of packed storage elements.
          * @param out_row Output probability row (written).
          * @param cols_eff Effective class count (two per packed element).

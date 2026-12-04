@@ -3,8 +3,8 @@
  * @author GreenBean
  * @brief Metadata-only flatten: Tensor::flatten builds a rank-2 view and wires
  * a FlattenG autograd node.
- * @version 0.1
- * @date 2026-10-28
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <vector>
 
@@ -14,11 +14,14 @@
 namespace BeanTensor::Tensors {
 
     /**
-     * Metadata-only rank-2 view: {shape[0], numel / shape[0]}. Contiguous-only,
-     * sync-free, and wires FlattenG so backward reshapes dy back to x.shape().
      * @brief Flatten to a rank-2 view.
+     * The result is a {shape[0], numel / shape[0]} view over this tensor's
+     * buffer, contiguous-only and sync-free.
      * @return Rank-2 tensor viewing this tensor's data.
      * @throws ErrorHandling::NotImplemented Tensor is non-contiguous.
+     * @internal
+     * Wires FlattenG so backward reshapes dy back to x.shape().
+     * @endinternal
      */
     Tensor Tensor::flatten() const & {
         if (!this->is_contiguous) {

@@ -2,25 +2,22 @@
  * @file batch_norm_tests.cpp
  * @author GreenBean
  * @brief Batch normalization tests — framework-free assertion suite.
- * Covers: train-mode forward against an in-test fp64 reference (rank 2 and
- * rank 4, fp32; fp64 tightly), the BIASED running-stat blend pinned by the
- * plan's Global Constraints, the batch-of-one train case (biased var 0,
- * invstd 1/sqrt(eps), running-var contribution exactly 0 — never 0/0 NaN),
- * running-stat updates with no-grad inputs, fp16/bf16 dtype-preserving
- * forward smoke, eval-mode forward against running statistics (used, not
- * batch statistics; buffers bit-untouched; ordered after a train forward
- * with no intervening sync), and the validation/error matrix (rank, operand
+ *
+ * Covers: train-mode forward against an in-test FP64 reference (rank 2 and
+ * rank 4, FP32; FP64 tightly), the biased running-stat blend, the batch-of-one
+ * train case (biased var 0, invstd 1/sqrt(eps), running-var contribution
+ * exactly 0 — never 0/0 NaN), running-stat updates with no-grad inputs,
+ * FP16/BF16 dtype-preserving forward smoke, eval-mode forward against running
+ * statistics (used, not batch statistics; buffers bit-untouched; ordered after
+ * a train forward with no intervening sync), and the validation/error matrix (rank, operand
  * device agreement, channel count, contiguity of the input and every
  * operand, dtype, empty, eps, momentum), plus train-mode backward: analytic
  * dx/dgamma/dbeta against central finite differences on rank 2 and rank 4
- * fp64 inputs, and grad_dtype respected on fp32 inputs, and eval-mode
+ * FP64 inputs, and grad_dtype respected on FP32 inputs, and eval-mode
  * backward: dx analytically gamma * invstd * dy against the closed form with
  * the running statistics as graph constants, and dx/dgamma/dbeta against
  * central finite differences (dgamma = sum(dy * x_hat) with the
- * running-stat x_hat). The eval backward reads the running buffers through
- * Node::_saved — implicit lifetime parents that must outlive backward();
- * that contract is pinned by doc comments, not a runtime test (no code test
- * catches a dangling raw pointer reliably). Module coverage: the BatchNorm
+ * running-stat x_hat). Module coverage: the BatchNorm
  * module registers gamma/beta only (the running stats are address-stable
  * non-parameter buffers, excluded from named_parameters()/parameter_count()
  * and the optimizer), forwards in train and eval modes per the training
@@ -28,14 +25,20 @@
  * module moves, and preserves the eval mode across move assignment
  * (Module::operator=(Module&&) carries the training flag). NaN
  * hyperparameters are rejected at both the Tensor::batch_norm entry point
- * and the module constructor (positive-form checks). GPU coverage (CUDA/HIP builds, Device::GPU tensors): train
- * forward rank 2/rank 4, running-stat update, eval-after-train ordering, and
- * fp16/bf16 smoke at the CPU suite's tolerances; train and eval backward
- * against central finite differences computed from DEVICE READBACK values in
- * fp64 host loops (numeric-vs-analytic on the same device, never CPU goldens
+ * and the module constructor (positive-form checks). GPU coverage (CUDA/HIP
+ * builds, Device::GPU tensors): train forward rank 2/rank 4, running-stat
+ * update, eval-after-train ordering, and FP16/BF16 smoke at the CPU suite's
+ * tolerances; train and eval backward against central finite differences
+ * computed from device readback values in FP64 host loops (numeric-vs-analytic on the same device, never CPU goldens
  * — float-reduction order is backend-defined), plus the eval dx closed form.
- * @version 0.8
- * @date 2026-10-30
+ * @internal
+ * The eval backward reads the running buffers through Node::_saved — implicit
+ * lifetime parents that must outlive backward(). That contract is pinned by
+ * doc comments, not a runtime test, because no code test catches a dangling
+ * raw pointer reliably.
+ * @endinternal
+ * @version 0.8.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <bit>

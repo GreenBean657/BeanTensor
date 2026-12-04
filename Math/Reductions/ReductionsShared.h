@@ -2,10 +2,9 @@
  * @file ReductionsShared.h
  * @author GreenBean
  * @brief Shared scalar/packed lane helpers, threaded reduction launcher, and
- * function-pointer typedefs used by the reduction ops (sum, argmax).
- * Header-only: everything here is a template or inline.
- * @version 0.3
- * @date 2026-10-25
+ * function-pointer typedefs used by the reduction ops (Sum, Argmax).
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -25,10 +24,12 @@
 
 namespace BeanTensor::Tensors::detail::reductions_shared {
     /**
+     * @internal
      * Routes through the unaccel conversion pathway; conversion flags are not tracked.
-     * @brief Widen one fp16/bf16 lane to fp32.
+     * @endinternal
+     * @brief Widen one FP16/BF16 lane to FP32.
      * @param v Half-precision lane.
-     * @return The lane value as fp32.
+     * @return The lane value as FP32.
      */
     template<typename H> requires (std::is_same_v<H, float16_t> || std::is_same_v<H, bfloat16_t>)
     [[nodiscard]] float32_t widen_lane(const H& v) {
@@ -40,8 +41,10 @@ namespace BeanTensor::Tensors::detail::reductions_shared {
     }
 
     /**
+     * @internal
      * Routes through the unaccel conversion pathway; untracked, PERMISSIVE clamp method.
-     * @brief Narrow one fp32 accumulator to fp16/bf16 (RNE).
+     * @endinternal
+     * @brief Narrow one FP32 accumulator to FP16/BF16 (RNE).
      * @param v FP32 accumulator.
      * @return The value rounded to the half-precision lane type.
      */
@@ -55,7 +58,9 @@ namespace BeanTensor::Tensors::detail::reductions_shared {
     }
 
     /**
+     * @internal
      * Specialized per packed dtype; the primary template is declared only.
+     * @endinternal
      * @brief Lane type of a packed dtype (float16x2_t -> float16_t, bfloat16x2_t -> bfloat16_t).
      */
     template<typename P> struct packed_lane;
@@ -98,8 +103,8 @@ namespace BeanTensor::Tensors::detail::reductions_shared {
     }
 
     /**
-     * @brief Signed low lane of an int4x2 byte (bits[3:0], sign-extended).
-     * @param v Packed int4x2 byte.
+     * @brief Signed low lane of an INT4x2 byte (bits[3:0], sign-extended).
+     * @param v Packed INT4x2 byte.
      * @return Lane value in [-8, 7].
      */
     [[nodiscard]] inline int8_t i4_lane_lo(const int4x2_t v) {
@@ -108,8 +113,8 @@ namespace BeanTensor::Tensors::detail::reductions_shared {
     }
 
     /**
-     * @brief Signed high lane of an int4x2 byte (bits[7:4], sign-extended).
-     * @param v Packed int4x2 byte.
+     * @brief Signed high lane of an INT4x2 byte (bits[7:4], sign-extended).
+     * @param v Packed INT4x2 byte.
      * @return Lane value in [-8, 7].
      */
     [[nodiscard]] inline int8_t i4_lane_hi(const int4x2_t v) {
@@ -119,10 +124,10 @@ namespace BeanTensor::Tensors::detail::reductions_shared {
 
     /**
      * Each lane keeps only its low 4 bits, so out-of-range values wrap mod 16.
-     * @brief Pack two signed lanes into an int4x2 byte.
+     * @brief Pack two signed lanes into an INT4x2 byte.
      * @param lo Low lane value.
      * @param hi High lane value.
-     * @return The packed int4x2 byte.
+     * @return The packed INT4x2 byte.
      */
     [[nodiscard]] inline int4x2_t i4_pack(const int8_t lo, const int8_t hi) {
         const auto lo_bits = static_cast<uint8_t>(lo) & 0x0Fu;
@@ -131,7 +136,8 @@ namespace BeanTensor::Tensors::detail::reductions_shared {
     }
 
     /**
-     * CCD-aware twin of the 3-arg launch_reduce. Reductions write tiny outputs
+     * @internal
+     * CCD-aware variant of the 3-arg launch_reduce. Reductions write tiny outputs
      * but read the whole input, and cross-CCD reads are the cheap direction
      * (~15-20% penalty vs ~8x for cross-CCD writes), so large inputs want every
      * thread's memory bandwidth. The gate is therefore the INPUT span, not the
@@ -141,6 +147,7 @@ namespace BeanTensor::Tensors::detail::reductions_shared {
      * t_count threads — group workers simply claim multiple chunks from the queue.
      * Per-chunk partials are merged on the CALLER thread (runs in the Tensor method, never inside a pool worker,
      * so waiting is legal). Deterministic merge: partials combine in chunk order. Small inputs run inline.
+     * @endinternal
      * @brief Threaded reduction launcher with CCD-local routing by input span.
      * @param numel Element count to cover.
      * @param range_fn Callable taking (slot, begin, end); slot indexes the caller's partials.
@@ -180,10 +187,12 @@ namespace BeanTensor::Tensors::detail::reductions_shared {
     }
 
     /**
+     * @internal
      * Per-chunk partials are merged on the CALLER thread (runs in the Tensor method, never inside a pool worker,
      * so waiting is legal). Deterministic merge: partials combine in chunk order. Small inputs run inline.
      * This overload never restricts to a CCD group (SIZE_MAX never fits the LLC);
      * reduction ops should prefer the 4-arg overload with the input byte span.
+     * @endinternal
      * @brief Threaded reduction launcher, chunks a reduction range worker across the pool.
      * @param numel Element count to cover.
      * @param range_fn Callable taking (slot, begin, end); slot indexes the caller's partials.

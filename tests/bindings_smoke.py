@@ -943,7 +943,7 @@ assert param_bytes(net) == ref_post_params, "del parents: post-step params diver
 del net, loss
 gc.collect()
 
-# (c) The review repro itself: delete the MODEL after constructing the loss
+# (c) The review case itself: delete the MODEL after constructing the loss
 # (together with the forward output, input, and labels); only `loss` remains.
 # Without the keep_alive chain this is backward() into freed parameters
 # (RuntimeError: std::bad_alloc / Unreachable code); with it, backward must

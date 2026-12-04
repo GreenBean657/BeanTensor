@@ -2,9 +2,9 @@
  * @file Softmax.h
  * @author GreenBean
  * @brief Parameter-free rank-2 softmax layer: forward = Tensor::softmax on the
- * input. Joins the computation graph when the input requires grad.
- * @version 0.2
- * @date 2026-11-05
+ * input.
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -16,15 +16,17 @@ namespace BeanTensor::Modules {
 
     /**
      * Last-axis softmax over a rank-2 input (rows x classes) with no parameters.
-     * Joins the computation graph when its input requires grad (softmax_G
-     * backward: dx = y * (dy - rowsum(dy*y)), with y recomputed from the saved
-     * input).
+     * Joins the computation graph when its input requires grad.
+     * @internal
+     * softmax_G backward: dx = y * (dy - rowsum(dy*y)), with y recomputed from
+     * the saved input.
+     * @endinternal
      * @brief Parameter-free rank-2 softmax layer.
      */
     class Softmax : public Module {
     public:
         /**
-         * @brief forward: Tensor::softmax of the input.
+         * @brief Forward: Tensor::softmax of the input.
          * @return Softmax probabilities, same shape/dtype/device as the input.
          */
         [[nodiscard]] Tensors::Tensor forward(const Tensors::Tensor&) override;

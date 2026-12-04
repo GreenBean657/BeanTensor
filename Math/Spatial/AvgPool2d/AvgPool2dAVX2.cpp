@@ -1,12 +1,12 @@
 /**
  * @file AvgPool2dAVX2.cpp
  * @author GreenBean
- * @brief AVX2-compiled scalar window kernels for AvgPool2d fp32/fp64 forward.
- * The op's 2D window access pattern does not vectorize simply, so this TU
- * provides the same scalar loop as the generic CPU path but compiled with AVX2
- * flags for ABI consistency.
- * @version 0.1
- * @date 2026-11-10
+ * @brief AVX2 scalar window kernels for AvgPool2d FP32/FP64 forward.
+ * The 2D window access pattern does not vectorize simply, so this translation
+ * unit provides the same scalar loop as the generic CPU path for ABI
+ * consistency.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cstddef>
 #include <cstdint>

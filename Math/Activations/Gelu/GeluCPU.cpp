@@ -3,8 +3,8 @@
  * @author GreenBean
  * @brief CPU backend for GELU.
  * Hosts the Tensor::gelu method definition.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <type_traits>
 #include <vector>
@@ -27,7 +27,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Computes out[i] = gelu(in[i]) using std::erf in the storage width.
          * The piecewise branches make gelu(-Inf) == 0 and gelu(+Inf) == +Inf.
-         * @brief Scalar range GELU (fp32/fp64).
+         * @brief Scalar range GELU (FP32/FP64).
          * @param out Output buffer.
          * @param in Input buffer.
          * @param begin First element computed.
@@ -41,9 +41,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Widen to fp32, GELU, narrow RNE.  Non-finite and signed-zero semantics
-         * come from the fp32 compute.
-         * @brief Scalar range GELU (fp16/bf16, fp32 compute).
+         * Widen to FP32, GELU, narrow RNE.  Non-finite and signed-zero semantics
+         * come from the FP32 compute.
+         * @brief Scalar range GELU (FP16/BF16, FP32 compute).
          * @param out Output buffer.
          * @param in Input buffer.
          * @param begin First element computed.
@@ -59,7 +59,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Per-lane widen/GELU/narrow, repack on store.
-         * @brief Scalar range GELU (fp16x2/bf16x2, per-lane fp32 compute).
+         * @brief Scalar range GELU (FP16x2/BF16x2, per-lane FP32 compute).
          * @param out Output buffer.
          * @param in Input buffer.
          * @param begin First element computed.
@@ -108,7 +108,7 @@ namespace BeanTensor::Tensors::detail {
                     : Math::Activations::gelu_avx2_available() ? Math::Activations::gelu_f32_range_avx2 : gelu_range_scalar<float32_t>;
                 /**
                  * Forwards the captured GELU pointers to the range kernel.
-                 * @brief Elementwise GELU range worker (fp32/fp64 SIMD or scalar).
+                 * @brief Elementwise GELU range worker (FP32/FP64 SIMD or scalar).
                  * @param b First element computed.
                  * @param e One past the last element computed.
                  * @note Lambda subcall. Self-execution prohibited.
@@ -124,7 +124,7 @@ namespace BeanTensor::Tensors::detail {
                     : Math::Activations::gelu_avx2_available() ? Math::Activations::gelu_f64_range_avx2 : gelu_range_scalar<float64_t>;
                 /**
                  * Forwards the captured GELU pointers to the range kernel.
-                 * @brief Elementwise GELU range worker (fp32/fp64 SIMD or scalar).
+                 * @brief Elementwise GELU range worker (FP32/FP64 SIMD or scalar).
                  * @param b First element computed.
                  * @param e One past the last element computed.
                  * @note Lambda subcall. Self-execution prohibited.

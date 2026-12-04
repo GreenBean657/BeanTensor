@@ -1,11 +1,9 @@
 /**
  * @file BiasAddAVX2.cpp
  * @author GreenBean
- * @brief AVX2+FMA kernels for bias_add (fp32/fp64).
- * Compiled with -mavx2 -mfma -mf16c; execution is gated at runtime via
- * bias_add_avx2_available().
- * @version 0.1
- * @date 2026-10-20
+ * @brief AVX2+FMA kernels for bias_add (FP32/FP64).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <immintrin.h>
@@ -17,8 +15,8 @@ namespace BeanTensor::Math::LinearAlgebra {
 
     /**
      * Cached through IncludedCPUFeatures(); callers gate every AVX2 kernel on this.
-     * @brief AVX2 && FMA verification, for bias_add kernels.
-     * @return T/F - AVX2 && FMA is supported by the CPU.
+     * @brief AVX2+FMA verification for the bias_add kernels.
+     * @return True when the CPU supports AVX2 and FMA.
      */
     bool bias_add_avx2_available() {
         const auto& f = IncludedCPUFeatures();
@@ -29,7 +27,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * Walks [begin, end) one bias row segment at a time, 8 lanes per step.
      * The column tail runs scalar.
      * Single-rounding add, bit-identical to the scalar kernels.
-     * @brief AVX2 range bias_add (fp32).
+     * @brief AVX2 range bias_add (FP32).
      * @param out Output buffer.
      * @param in Input buffer.
      * @param bias Bias vector, cols elements.
@@ -56,7 +54,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * Walks [begin, end) one bias row segment at a time, 4 lanes per step.
      * The column tail runs scalar.
      * Single-rounding add, bit-identical to the scalar kernels.
-     * @brief AVX2 range bias_add (fp64).
+     * @brief AVX2 range bias_add (FP64).
      * @param out Output buffer.
      * @param in Input buffer.
      * @param bias Bias vector, cols elements.

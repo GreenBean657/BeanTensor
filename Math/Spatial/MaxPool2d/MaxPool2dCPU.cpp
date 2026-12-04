@@ -2,9 +2,9 @@
  * @file MaxPool2dCPU.cpp
  * @author GreenBean
  * @brief CPU backend for MaxPool2d forward/backward, plus the Tensor::max_pool2d
- * method definition and the MaxPool2G backward trampoline.
- * @version 0.1
- * @date 2026-10-28
+ * method definition and the MaxPool2G node entry point.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cstdint>
@@ -102,7 +102,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Window max for fp16/bf16 lanes. Widen to fp32 for compare, first max wins.
+         * Window max for FP16/BF16 lanes. Widen to FP32 for compare, first max wins.
          * @brief Scalar MaxPool2d forward window loop for half dtypes.
          */
         template<typename Half>
@@ -147,7 +147,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Window max for packed fp16x2/bf16x2 dtypes. Each lane is treated
+         * Window max for packed FP16x2/BF16x2 dtypes. Each lane is treated
          * independently; the per-lane winners may come from different spatial
          * positions, matching the per-lane max convention.
          * @brief Scalar MaxPool2d forward window loop for packed x2 dtypes.
@@ -212,8 +212,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Window max for int4x2. Per-nibble compare, first max wins per nibble.
-         * @brief Scalar MaxPool2d forward window loop for int4x2.
+         * Window max for INT4x2. Per-nibble compare, first max wins per nibble.
+         * @brief Scalar MaxPool2d forward window loop for INT4x2.
          */
         void max_pool2d_window_int4x2(const int4x2_t* in, int4x2_t* out,
                                       const size_t N, const size_t C,
@@ -334,7 +334,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Backward routing for fp16/bf16. Widen to fp32 for argmax, route dy bits.
+         * Backward routing for FP16/BF16. Widen to FP32 for argmax, route dy bits.
          * @brief Scalar MaxPool2d backward window loop for half dtypes.
          */
         template<typename Half>
@@ -383,7 +383,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Backward routing for packed fp16x2/bf16x2. Per-lane argmax, per-lane dy route.
+         * Backward routing for packed FP16x2/BF16x2. Per-lane argmax, per-lane dy route.
          * @brief Scalar MaxPool2d backward window loop for packed x2 dtypes.
          */
         template<typename P>
@@ -460,8 +460,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Backward routing for int4x2. Per-nibble argmax, per-nibble dy route.
-         * @brief Scalar MaxPool2d backward window loop for int4x2.
+         * Backward routing for INT4x2. Per-nibble argmax, per-nibble dy route.
+         * @brief Scalar MaxPool2d backward window loop for INT4x2.
          */
         void max_pool2d_g_window_int4x2(const int4x2_t* dy, const int4x2_t* x, int4x2_t* dx,
                                         const size_t N, const size_t C,
@@ -694,7 +694,7 @@ namespace BeanTensor::Tensors::detail {
         dx.set_zero();
         // Overlapping windows (stride < kernel) can route multiple output elements to
         // the same input element. Keep those writes serial by running inline; the
-        // scalar/packed/int4x2 kernels then accumulate safely via RMW.
+        // scalar/packed/INT4x2 kernels then accumulate safely via RMW.
         const auto run_backward = [&](const auto& worker, const size_t out_bytes) {
             const auto numel = dy.numel;
             if (stride < kernel) {
@@ -920,10 +920,10 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * Backward trampoline wired into Node::_backward_fn. wire_node's function-pointer
+     * Backward bridge wired into Node::_backward_fn. wire_node's function-pointer
      * type takes a mutable output_grad while max_pool2d_g_node only reads it; this
      * bridge forwards the call unchanged.
-     * @brief Backward trampoline for MaxPool2d, matching Node::_backward_fn's signature.
+     * @brief Backward bridge for MaxPool2d, matching Node::_backward_fn's signature.
      */
     void max_pool2d_g_bridge(Node* node, Tensor* output_grad, Tensor** inputs, const size_t n_inputs, const DataTypes::DType grad_dtype) {
         max_pool2d_g_node(node, output_grad, inputs, n_inputs, grad_dtype);

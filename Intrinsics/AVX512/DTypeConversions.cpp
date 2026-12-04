@@ -1,15 +1,16 @@
 /**
  * @file DTypeConversions.cpp
  * @author GreenBean
- * @brief AVX512 dtype conversion kernels (fp32/fp16/bf16 and integer narrowing/widening).
+ * @brief AVX512 dtype conversion kernels (FP32/FP16/BF16 and integer narrowing/widening).
+ * @internal
  * NT stores are gated on pointer alignment AND NtStoreMinBytes() — measured 1.8x loss
  * below the LLC, 25-31% win past it. Chunk submission is pinned to the calling thread's
  * CCD group when the destination fits one CCD's LLC (KeepWorkLocal).
- * Compiled with per-file AVX512 flags; execution is gated at runtime via IncludedCPUFeatures().
  * Scalar prologue/tail lanes route through detail::scalar_tail so their semantics live
  * in one place beside scalar_convert (bit-exact-parity reference).
- * @version 0.3
- * @date 2026-10-25
+ * @endinternal
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include "DTypeConversions.h"
 
@@ -28,15 +29,13 @@ namespace BeanTensor::Intrinsics::detail {
 #ifdef __AVX512BF16__
 
     /**
-     *  Use AVX512BF16 to accelerate the conversation between a FP32 block of memory to a BF16 block of memory, based on the "end" length.
-     *  Returns a vector of the shared futures containing threads running conversion. Vector is empty if the block was small enough for a single pin, else the futures are given.
-     * @brief AVX512 accelerated FP32 > BF16. Requires AVX512BF16.
+     * @brief AVX512 accelerated FP32 -> BF16 conversion.
      * @param src Source FP32 block of memory.
      * @param dst Target BF16 block of memory.
-     * @param end Length of the FP32 target.
+     * @param end Length of the FP32 source.
      * @param flag Set when a conversion event the active method treats as an error occurs.
      * @param method Active ConversionClampMethod (NaN flags under any non-PERMISSIVE method, Inf under STRICT).
-     * @return A vector of shared futures representing the conversion tasks.
+     * @return Shared futures for the conversion tasks; empty when the conversion ran inline.
      */
     [[nodiscard]] std::vector<std::shared_future<void>> avx512_fp32_to_bf16(const float32_t* src, bfloat16_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         static const bool supported = IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512BF16);
@@ -163,13 +162,11 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Use AVX512BF16 to accelerate the conversation between a BF16 block of memory to a FP32 block of memory, based on the "end" length.
-     * Returns a vector of the shared futures containing threads running conversion. Vector is empty if the block was small enough for a single pin, else the futures are given.
-     * @brief AVX512 accelerated BF16 > FP32. Requires AVX512BF16.
+     * @brief AVX512 accelerated BF16 -> FP32 conversion.
      * @param src Source BF16 block of memory.
      * @param dst Target FP32 block of memory.
-     * @param end Length of the BF16 target.
-     * @return A vector of shared futures representing the conversion tasks.
+     * @param end Length of the BF16 source.
+     * @return Shared futures for the conversion tasks; empty when the conversion ran inline.
      */
     [[nodiscard]] std::vector<std::shared_future<void>> avx512_bf16_to_fp32(const bfloat16_t* src, float32_t* dst, const size_t& end) {
         static const bool supported = IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512BF16);
@@ -271,13 +268,13 @@ namespace BeanTensor::Intrinsics::detail {
     }
 #else
     /**
-     * @brief IllegalInstructionPresent - AVX512BF support not compiled.
+     * @brief Throws when AVX512BF16 support is unavailable.
      */
     std::vector<std::shared_future<void>> avx512_fp32_to_bf16(const float32_t* src, bfloat16_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         throw ErrorHandling::CPUIllegalInstruction("AVX512BF16");
     }
     /**
-     * @brief IllegalInstructionPresent - AVX512BF support not compiled.
+     * @brief Throws when AVX512BF16 support is unavailable.
      */
     std::vector<std::shared_future<void>> avx512_bf16_to_fp32(const bfloat16_t* src, float32_t* dst, const size_t& end) {
         throw ErrorHandling::CPUIllegalInstruction("AVX512BF16");
@@ -286,16 +283,14 @@ namespace BeanTensor::Intrinsics::detail {
 
 #ifdef __AVX512F__
     /**
-     * Use AVX512F to accelerate the conversation between a FP32 block of memory to a FP16 block of memory, based on the "end" length.
-     * Returns a vector of the shared futures containing threads running conversion. Vector is empty if the block was small enough for a single pin, else the futures are given.
-     * @brief AVX512 accelerated FP32 > FP16. Requires AVX512F.
-     * @note Does not throw on ConversionClampMethod due to hyperthreading divergence support. If you need to throw on a conversion event, TRACK THE FLAG ARGUMENT.
+     * @brief AVX512 accelerated FP32 -> FP16 conversion.
+     * @note Conversion events are reported through flag, never thrown.
      * @param src Source FP32 block of memory.
-     * @param dst Source FP16 block of memory.
-     * @param end Length of the FP32 target.
-     * @param flag Atomic flag for when conversion events occur that the active method treats as an error. Feeding a flag for discarding means you don't care about divergence.
-     * @param method Active ConversionClampMethod - How should conversion tolerance be handled?
-     * @return A vector of shared futures representing the conversion tasks.
+     * @param dst Target FP16 block of memory.
+     * @param end Length of the FP32 source.
+     * @param flag Atomic flag set when a conversion event the active method treats as an error occurs.
+     * @param method Active ConversionClampMethod.
+     * @return Shared futures for the conversion tasks; empty when the conversion ran inline.
      */
     [[nodiscard]] std::vector<std::shared_future<void>> avx512_fp32_to_fp16(const float32_t* src, float16_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         static const bool supported = IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512F);
@@ -334,22 +329,10 @@ namespace BeanTensor::Intrinsics::detail {
 #pragma GCC diagnostic push // Snapshot GCC properties.
 #pragma GCC diagnostic ignored "-Wsign-conversion" //Modify flag, remove sign-conversion warning for all lines beyond the push.
 
-                /*
-                 * A brief story in basic competence. You would think system headers would be coded in a way to not include errors, and usually they are.
-                 * In this example, we are shown what happens when a low level developer stops caring about quality of code, and just wants to ship whatever.
-                 * _mm512_cvtps_ph is a magical function for FP32 > FP16. The amazing AVX developers decided to do this (the internal call ran by this define):
-                 * __builtin_ia32_vcvtps2ph512_mask((v), (imm), (__v16hi)undefined, -1)
-                 * The last argument is a mask, which should be __mmask16 = uint16_t with a different name. The header, in it's amazing and unflawed coding manner,
-                 * decides to pass a bare int (int32_t) -1, so every call site must perform implicit signed->unsigned conversion.
-                 * -1 becomes 655365 (correct mask), but this was NOT the right way to set it - the header should have used the correct type. The AVX developer sacrificed C++ standard compliance
-                 * for SLIGHTLY better readability.
-                 *
-                 * I'm not going to call a __builtin_ function directly with the correct mask then watch this script explode if AVX instructions update.
-                 * Instead, to ensure compliance with C++ standard, I must disable the conversion error for this line, so the rest of the program can still properly error on violations.
-                 * Crazy how I have to do this for a system header, but I guess the AVX developers didn't care about C++ standard compliance!
-                 *
-                 * (Yes, I'm angry - but only because I spent a good hour figuring out why this function explodes with the flag. I hate following the #define chain to the source.)
-                 */
+                // GCC's _mm512_cvtps_ph passes a bare -1 for the mask argument, forcing an
+                // implicit signed -> unsigned conversion at every call site. The warning is
+                // suppressed locally instead of calling the __builtin directly with a typed
+                // mask, which would break if the intrinsic's signature changes.
                 auto h = _mm512_cvtps_ph(
                     v,
                     _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC
@@ -358,12 +341,11 @@ namespace BeanTensor::Intrinsics::detail {
 
                 // Overflow: the scalar path clamps finite values to +/-FP16_MAX while hardware RNE would
                 // produce Inf past 65520 — fix those up with masked constant blends. Inf lanes need no
-                // value fixup (the scalar kernel reproduces Inf) and flag under STRICT only; finite
+                // value fixup (the scalar kernel yields Inf) and flag under STRICT only; finite
                 // overflow flags under any non-PERMISSIVE method. The blend runs in the dword domain
-                // (one fp16 lane per dword) because this TU is compiled without AVX512BW/VL, so the
-                // word-granularity _mm256_mask_mov_epi16 is unavailable — cvtepu16_epi32/mask_mov_epi32/
-                // cvtepi32_epi16 are all AVX512F. Exhaustively verified bit-exact vs the scalar fixup
-                // over all 2^32 patterns (scratch/fp16_blend_verify/test_fp16_blend_512v2.cpp).
+                // (one FP16 lane per dword): the word-granularity _mm256_mask_mov_epi16 needs
+                // AVX512BW/VL, while cvtepu16_epi32/mask_mov_epi32/cvtepi32_epi16 are all AVX512F.
+                // Exhaustively verified bit-exact against the scalar fixup over all 2^32 patterns.
                 if (
                     const __mmask16 ovf = _mm512_cmp_ps_mask(av, _mm512_set1_ps(DataTypes::detail::FP16_MAX), _CMP_GT_OQ);
                     ovf != 0
@@ -444,16 +426,14 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Use AVX512F to accelerate the conversation between a FP16 block of memory to a FP32 block of memory, based on the "end" length.
-     * Returns a vector of the shared futures containing threads running conversion. Vector is empty if the block was small enough for a single pin, else the futures are given.
-     * @brief AVX512 accelerated FP16 > FP32. Requires AVX512F.
-     * @note Does not throw on ConversionClampMethod due to hyperthreading divergence support. If you need to throw on a conversion event, TRACK THE FLAG ARGUMENT.
+     * @brief AVX512 accelerated FP16 -> FP32 conversion.
+     * @note Conversion events are reported through flag, never thrown.
      * @param src Source FP16 block of memory.
-     * @param dst Source FP32 block of memory.
-     * @param end Length of the FP16 target.
-     * @param flag Atomic flag for when conversion events occur that the active method treats as an error. Feeding a flag for discarding means you don't care about divergence.
-     * @param method Active ConversionClampMethod - How should conversion tolerance be handled?
-     * @return A vector of shared futures representing the conversion tasks.
+     * @param dst Target FP32 block of memory.
+     * @param end Length of the FP16 source.
+     * @param flag Atomic flag set when a conversion event the active method treats as an error occurs.
+     * @param method Active ConversionClampMethod.
+     * @return Shared futures for the conversion tasks; empty when the conversion ran inline.
      */
     [[nodiscard]] std::vector<std::shared_future<void>> avx512_fp16_to_fp32(const float16_t* src, float32_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         static const bool supported = IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512F);
@@ -560,13 +540,13 @@ namespace BeanTensor::Intrinsics::detail {
     }
 #else
     /**
-     * @brief IllegalInstructionPresent - AVX512F support not compiled.
+     * @brief Throws when AVX512F support is unavailable.
      */
     std::vector<std::shared_future<void>> avx512_fp32_to_fp16(const float32_t* src, float16_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         throw ErrorHandling::CPUIllegalInstruction("AVX512F");
     }
     /**
-     * @brief IllegalInstructionPresent - AVX512F support not compiled.
+     * @brief Throws when AVX512F support is unavailable.
      */
     std::vector<std::shared_future<void>> avx512_fp16_to_fp32(const float16_t* src, float32_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         throw ErrorHandling::CPUIllegalInstruction("AVX512F");
@@ -575,18 +555,16 @@ namespace BeanTensor::Intrinsics::detail {
 
 #ifdef __AVX512F__
     /**
-     * Use AVX512F to accelerate the conversation between a FP32 block of memory to a FP64 block of memory, based on the "end" length.
-     * Returns a vector of the shared futures containing threads running conversion. Vector is empty if the block was small enough for a single pin, else the futures are given.
-     * @brief AVX512 accelerated FP32 > FP64. Requires AVX512F.
+     * @brief AVX512 accelerated FP32 -> FP64 conversion.
      * @note Widening is exact — vcvtps2pd is bit-identical to the scalar static_cast. NaN and Inf follow
-     * standard2standard float->float semantics: NaN stays NaN, while Inf CLAMPS to +/-DBL_MAX (the scalar
+     * standard2standard FLOAT -> FLOAT semantics: NaN stays NaN, while Inf CLAMPS to +/-DBL_MAX (the scalar
      * overflow branch catches Inf before the isinf check) — both flag under any non-PERMISSIVE method.
      * @param src Source FP32 block of memory.
      * @param dst Target FP64 block of memory.
-     * @param end Length of the FP32 target.
+     * @param end Length of the FP32 source.
      * @param flag Atomic flag for conversion events the active method treats as an error.
      * @param method Active ConversionClampMethod.
-     * @return A vector of shared futures representing the conversion tasks.
+     * @return Shared futures for the conversion tasks; empty when the conversion ran inline.
      */
     [[nodiscard]] std::vector<std::shared_future<void>> avx512_fp32_to_fp64(const float32_t* src, float64_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         static const auto supported = IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512F);
@@ -698,18 +676,16 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Use AVX512F to accelerate the conversation between a FP64 block of memory to a FP32 block of memory, based on the "end" length.
-     * Returns a vector of the shared futures containing threads running conversion. Vector is empty if the block was small enough for a single pin, else the futures are given.
-     * @brief AVX512 accelerated FP64 > FP32. Requires AVX512F.
+     * @brief AVX512 accelerated FP64 -> FP32 conversion.
      * @note standard2standard clamps ANY magnitude past FP32_MAX (including Inf) to +/-FP32_MAX and flags
      * under any non-PERMISSIVE method — unlike the FP16 kernels, Inf does NOT pass through. Hardware RNE
      * would produce Inf past the overflow boundary, so those lanes are fixed up scalar-wise.
      * @param src Source FP64 block of memory.
      * @param dst Target FP32 block of memory.
-     * @param end Length of the FP64 target.
+     * @param end Length of the FP64 source.
      * @param flag Atomic flag for conversion events the active method treats as an error.
      * @param method Active ConversionClampMethod.
-     * @return A vector of shared futures representing the conversion tasks.
+     * @return Shared futures for the conversion tasks; empty when the conversion ran inline.
      */
     [[nodiscard]] std::vector<std::shared_future<void>> avx512_fp64_to_fp32(const float64_t* src, float32_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         static const auto supported = IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512F);
@@ -827,14 +803,12 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Use AVX512F to accelerate the conversation between an INT32 block of memory to a FP32 block of memory, based on the "end" length.
-     * Returns a vector of the shared futures containing threads running conversion. Vector is empty if the block was small enough for a single pin, else the futures are given.
-     * @brief AVX512 accelerated INT32 > FP32. Requires AVX512F.
-     * @note vcvtdq2ps is RNE under the default MXCSR — bit-identical to the scalar static_cast. No flag semantics exist for int->float.
+     * @brief AVX512 accelerated INT32 -> FP32 conversion.
+     * @note vcvtdq2ps is RNE under the default MXCSR — bit-identical to the scalar static_cast. No flag semantics exist for INT -> FLOAT.
      * @param src Source INT32 block of memory.
      * @param dst Target FP32 block of memory.
-     * @param end Length of the INT32 target.
-     * @return A vector of shared futures representing the conversion tasks.
+     * @param end Length of the INT32 source.
+     * @return Shared futures for the conversion tasks; empty when the conversion ran inline.
      */
     [[nodiscard]] std::vector<std::shared_future<void>> avx512_int32_to_fp32(const int32_t* src, float32_t* dst, const size_t& end) {
         static const auto supported = IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512F);
@@ -860,7 +834,7 @@ namespace BeanTensor::Intrinsics::detail {
                     misalign != 0
                 ) {
                     const auto prologue_end = std::min(end_l, i + (64 - misalign) / sizeof(float32_t));
-                    // int -> float ignores flag/method in scalar_convert (plain static_cast).
+                    // INT -> FLOAT ignores flag/method in scalar_convert (plain static_cast).
                     scalar_tail<int32_t, float32_t>(src, dst, i, prologue_end, tail_flag, ConversionClampMethod::PERMISSIVE);
                     i = prologue_end;
                 }
@@ -876,7 +850,7 @@ namespace BeanTensor::Intrinsics::detail {
                 }
             }
 
-            // Scalar tail — int->float ignores flag/method in scalar_convert (plain static_cast).
+            // Scalar tail — INT -> FLOAT ignores flag/method in scalar_convert (plain static_cast).
             scalar_tail<int32_t, float32_t>(src, dst, i, end_l, tail_flag, ConversionClampMethod::PERMISSIVE);
 
             if (use_nt) {
@@ -918,18 +892,16 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Use AVX512F to accelerate the conversation between a FP32 block of memory to an INT32 block of memory, based on the "end" length.
-     * Returns a vector of the shared futures containing threads running conversion. Vector is empty if the block was small enough for a single pin, else the futures are given.
-     * @brief AVX512 accelerated FP32 > INT32. Requires AVX512F.
+     * @brief AVX512 accelerated FP32 -> INT32 conversion.
      * @note vcvttps2dq truncates like the scalar static_cast in range, but yields the integer indefinite
      * (0x80000000) for NaN/out-of-range — those lanes are masked to the scalar clamp results
      * (NaN -> 0, >= 2^31 -> INT32_MAX, < -2^31 -> INT32_MIN) and flag under any non-PERMISSIVE method.
      * @param src Source FP32 block of memory.
      * @param dst Target INT32 block of memory.
-     * @param end Length of the FP32 target.
+     * @param end Length of the FP32 source.
      * @param flag Atomic flag for conversion events the active method treats as an error.
      * @param method Active ConversionClampMethod.
-     * @return A vector of shared futures representing the conversion tasks.
+     * @return Shared futures for the conversion tasks; empty when the conversion ran inline.
      */
     [[nodiscard]] std::vector<std::shared_future<void>> avx512_fp32_to_int32(const float32_t* src, int32_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         static const auto supported = IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512F);
@@ -964,8 +936,8 @@ namespace BeanTensor::Intrinsics::detail {
                 const auto v = _mm512_loadu_ps(src + i);
                 auto r = _mm512_cvttps_epi32(v);
 
-                // Bounds mirror scalar_convert float->int: (float)INT32_MAX rounds up to 2^31, and
-                // since fp32 cannot represent INT32_MAX exactly, equality with 2^31 is also overflow.
+                // Bounds mirror scalar_convert FLOAT -> INT: (float)INT32_MAX rounds up to 2^31, and
+                // since FP32 cannot represent INT32_MAX exactly, equality with 2^31 is also overflow.
                 // -2^31 is exactly representable, so only strictly-less underflows.
                 const auto nan = _mm512_cmp_ps_mask(v, v, _CMP_UNORD_Q);
                 const auto ge = _mm512_cmp_ps_mask(v, _mm512_set1_ps(2147483648.0f), _CMP_GE_OQ);
@@ -1035,14 +1007,12 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Use AVX512F to accelerate the conversation between a UINT32 block of memory to a FP32 block of memory, based on the "end" length.
-     * Returns a vector of the shared futures containing threads running conversion. Vector is empty if the block was small enough for a single pin, else the futures are given.
-     * @brief AVX512 accelerated UINT32 > FP32. Requires AVX512F.
-     * @note vcvtdq2ps (unsigned) is RNE under the default MXCSR — bit-identical to the scalar static_cast. No flag semantics exist for int->float.
+     * @brief AVX512 accelerated UINT32 -> FP32 conversion.
+     * @note vcvtdq2ps (unsigned) is RNE under the default MXCSR — bit-identical to the scalar static_cast. No flag semantics exist for INT -> FLOAT.
      * @param src Source UINT32 block of memory.
      * @param dst Target FP32 block of memory.
-     * @param end Length of the UINT32 target.
-     * @return A vector of shared futures representing the conversion tasks.
+     * @param end Length of the UINT32 source.
+     * @return Shared futures for the conversion tasks; empty when the conversion ran inline.
      */
     [[nodiscard]] std::vector<std::shared_future<void>> avx512_uint32_to_fp32(const uint32_t* src, float32_t* dst, const size_t& end) {
         static const auto supported = IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512F);
@@ -1068,7 +1038,7 @@ namespace BeanTensor::Intrinsics::detail {
                     misalign != 0
                 ) {
                     const auto prologue_end = std::min(end_l, i + (64 - misalign) / sizeof(float32_t));
-                    // int -> float ignores flag/method in scalar_convert (plain static_cast).
+                    // INT -> FLOAT ignores flag/method in scalar_convert (plain static_cast).
                     scalar_tail<uint32_t, float32_t>(src, dst, i, prologue_end, tail_flag, ConversionClampMethod::PERMISSIVE);
                     i = prologue_end;
                 }
@@ -1084,7 +1054,7 @@ namespace BeanTensor::Intrinsics::detail {
                 }
             }
 
-            // Scalar tail — int->float ignores flag/method in scalar_convert (plain static_cast).
+            // Scalar tail — INT -> FLOAT ignores flag/method in scalar_convert (plain static_cast).
             scalar_tail<uint32_t, float32_t>(src, dst, i, end_l, tail_flag, ConversionClampMethod::PERMISSIVE);
 
             if (use_nt) {
@@ -1126,18 +1096,16 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Use AVX512F to accelerate the conversation between a FP32 block of memory to a UINT32 block of memory, based on the "end" length.
-     * Returns a vector of the shared futures containing threads running conversion. Vector is empty if the block was small enough for a single pin, else the futures are given.
-     * @brief AVX512 accelerated FP32 > UINT32. Requires AVX512F.
+     * @brief AVX512 accelerated FP32 -> UINT32 conversion.
      * @note vcvttps2udq truncates like the scalar static_cast in range; NaN/out-of-range lanes are masked
      * to the scalar clamp results (NaN -> 0, >= 2^32 -> UINT32_MAX, < 0 -> 0) and flag under any
      * non-PERMISSIVE method. -0.0 is in range (scalar lowest() is 0 and -0.0 < 0 is false).
      * @param src Source FP32 block of memory.
      * @param dst Target UINT32 block of memory.
-     * @param end Length of the FP32 target.
+     * @param end Length of the FP32 source.
      * @param flag Atomic flag for conversion events the active method treats as an error.
      * @param method Active ConversionClampMethod.
-     * @return A vector of shared futures representing the conversion tasks.
+     * @return Shared futures for the conversion tasks; empty when the conversion ran inline.
      */
     [[nodiscard]] std::vector<std::shared_future<void>> avx512_fp32_to_uint32(const float32_t* src, uint32_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         static const auto supported = IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512F);
@@ -1172,8 +1140,8 @@ namespace BeanTensor::Intrinsics::detail {
                 const auto v = _mm512_loadu_ps(src + i);
                 auto r = _mm512_cvttps_epu32(v);
 
-                // Bounds mirror scalar_convert float->int: (float)UINT32_MAX rounds up to 2^32, and
-                // since fp32 cannot represent UINT32_MAX exactly, equality with 2^32 is also overflow.
+                // Bounds mirror scalar_convert FLOAT -> INT: (float)UINT32_MAX rounds up to 2^32, and
+                // since FP32 cannot represent UINT32_MAX exactly, equality with 2^32 is also overflow.
                 const auto nan = _mm512_cmp_ps_mask(v, v, _CMP_UNORD_Q);
                 const auto ge = _mm512_cmp_ps_mask(v, _mm512_set1_ps(4294967296.0f), _CMP_GE_OQ);
                 const auto lt = _mm512_cmp_ps_mask(v, _mm512_set1_ps(0.0f), _CMP_LT_OQ);
@@ -1241,37 +1209,37 @@ namespace BeanTensor::Intrinsics::detail {
     }
 #else
     /**
-     * @brief IllegalInstructionPresent - AVX512F support not compiled.
+     * @brief Throws when AVX512F support is unavailable.
      */
     std::vector<std::shared_future<void>> avx512_fp32_to_fp64(const float32_t* src, float64_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         throw ErrorHandling::CPUIllegalInstruction("AVX512F");
     }
     /**
-     * @brief IllegalInstructionPresent - AVX512F support not compiled.
+     * @brief Throws when AVX512F support is unavailable.
      */
     std::vector<std::shared_future<void>> avx512_fp64_to_fp32(const float64_t* src, float32_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         throw ErrorHandling::CPUIllegalInstruction("AVX512F");
     }
     /**
-     * @brief IllegalInstructionPresent - AVX512F support not compiled.
+     * @brief Throws when AVX512F support is unavailable.
      */
     std::vector<std::shared_future<void>> avx512_int32_to_fp32(const int32_t* src, float32_t* dst, const size_t& end) {
         throw ErrorHandling::CPUIllegalInstruction("AVX512F");
     }
     /**
-     * @brief IllegalInstructionPresent - AVX512F support not compiled.
+     * @brief Throws when AVX512F support is unavailable.
      */
     std::vector<std::shared_future<void>> avx512_fp32_to_int32(const float32_t* src, int32_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         throw ErrorHandling::CPUIllegalInstruction("AVX512F");
     }
     /**
-     * @brief IllegalInstructionPresent - AVX512F support not compiled.
+     * @brief Throws when AVX512F support is unavailable.
      */
     std::vector<std::shared_future<void>> avx512_uint32_to_fp32(const uint32_t* src, float32_t* dst, const size_t& end) {
         throw ErrorHandling::CPUIllegalInstruction("AVX512F");
     }
     /**
-     * @brief IllegalInstructionPresent - AVX512F support not compiled.
+     * @brief Throws when AVX512F support is unavailable.
      */
     std::vector<std::shared_future<void>> avx512_fp32_to_uint32(const float32_t* src, uint32_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         throw ErrorHandling::CPUIllegalInstruction("AVX512F");
@@ -1280,14 +1248,12 @@ namespace BeanTensor::Intrinsics::detail {
 
 #ifdef __AVX512DQ__
     /**
-     * Use AVX512DQ to accelerate the conversation between an INT64 block of memory to a FP64 block of memory, based on the "end" length.
-     * Returns a vector of the shared futures containing threads running conversion. Vector is empty if the block was small enough for a single pin, else the futures are given.
-     * @brief AVX512 accelerated INT64 > FP64. Requires AVX512DQ.
-     * @note vcvtqq2pd is RNE under the default MXCSR — bit-identical to the scalar static_cast. No flag semantics exist for int->float.
+     * @brief AVX512 accelerated INT64 -> FP64 conversion.
+     * @note vcvtqq2pd is RNE under the default MXCSR — bit-identical to the scalar static_cast. No flag semantics exist for INT -> FLOAT.
      * @param src Source INT64 block of memory.
      * @param dst Target FP64 block of memory.
-     * @param end Length of the INT64 target.
-     * @return A vector of shared futures representing the conversion tasks.
+     * @param end Length of the INT64 source.
+     * @return Shared futures for the conversion tasks; empty when the conversion ran inline.
      */
     [[nodiscard]] std::vector<std::shared_future<void>> avx512_int64_to_fp64(const int64_t* src, float64_t* dst, const size_t& end) {
         static const auto supported = IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512DQ);
@@ -1313,7 +1279,7 @@ namespace BeanTensor::Intrinsics::detail {
                     misalign != 0
                 ) {
                     const auto prologue_end = std::min(end_l, i + (64 - misalign) / sizeof(float64_t));
-                    // int -> float ignores flag/method in scalar_convert (plain static_cast).
+                    // INT -> FLOAT ignores flag/method in scalar_convert (plain static_cast).
                     scalar_tail<int64_t, float64_t>(src, dst, i, prologue_end, tail_flag, ConversionClampMethod::PERMISSIVE);
                     i = prologue_end;
                 }
@@ -1329,7 +1295,7 @@ namespace BeanTensor::Intrinsics::detail {
                 }
             }
 
-            // Scalar tail — int->float ignores flag/method in scalar_convert (plain static_cast).
+            // Scalar tail — INT -> FLOAT ignores flag/method in scalar_convert (plain static_cast).
             scalar_tail<int64_t, float64_t>(src, dst, i, end_l, tail_flag, ConversionClampMethod::PERMISSIVE);
 
             if (use_nt) {
@@ -1371,18 +1337,16 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Use AVX512DQ to accelerate the conversation between a FP64 block of memory to an INT64 block of memory, based on the "end" length.
-     * Returns a vector of the shared futures containing threads running conversion. Vector is empty if the block was small enough for a single pin, else the futures are given.
-     * @brief AVX512 accelerated FP64 > INT64. Requires AVX512DQ.
+     * @brief AVX512 accelerated FP64 -> INT64 conversion.
      * @note vcvttpd2qq truncates like the scalar static_cast in range; NaN/out-of-range lanes are masked
      * to the scalar clamp results (NaN -> 0, >= 2^63 -> INT64_MAX, < -2^63 -> INT64_MIN) and flag under
      * any non-PERMISSIVE method. -2^63 is exactly representable, so only strictly-less underflows.
      * @param src Source FP64 block of memory.
      * @param dst Target INT64 block of memory.
-     * @param end Length of the FP64 target.
+     * @param end Length of the FP64 source.
      * @param flag Atomic flag for conversion events the active method treats as an error.
      * @param method Active ConversionClampMethod.
-     * @return A vector of shared futures representing the conversion tasks.
+     * @return Shared futures for the conversion tasks; empty when the conversion ran inline.
      */
     [[nodiscard]] std::vector<std::shared_future<void>> avx512_fp64_to_int64(const float64_t* src, int64_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         static const auto supported = IncludedCPUFeatures().has_feature(CPUFeatureSetType_AVX512DQ);
@@ -1417,7 +1381,7 @@ namespace BeanTensor::Intrinsics::detail {
                 const auto v = _mm512_loadu_pd(src + i);
                 auto r = _mm512_cvttpd_epi64(v);
 
-                // Bounds mirror scalar_convert float->int: (double)INT64_MAX rounds up to 2^63, and
+                // Bounds mirror scalar_convert FLOAT -> INT: (double)INT64_MAX rounds up to 2^63, and
                 // since fp64 cannot represent INT64_MAX exactly, equality with 2^63 is also overflow.
                 const auto nan = _mm512_cmp_pd_mask(v, v, _CMP_UNORD_Q);
                 const auto ge = _mm512_cmp_pd_mask(v, _mm512_set1_pd(9223372036854775808.0), _CMP_GE_OQ);
@@ -1486,13 +1450,13 @@ namespace BeanTensor::Intrinsics::detail {
     }
 #else
     /**
-     * @brief IllegalInstructionPresent - AVX512DQ support not compiled.
+     * @brief Throws when AVX512DQ support is unavailable.
      */
     std::vector<std::shared_future<void>> avx512_int64_to_fp64(const int64_t* src, float64_t* dst, const size_t& end) {
         throw ErrorHandling::CPUIllegalInstruction("AVX512DQ");
     }
     /**
-     * @brief IllegalInstructionPresent - AVX512DQ support not compiled.
+     * @brief Throws when AVX512DQ support is unavailable.
      */
     std::vector<std::shared_future<void>> avx512_fp64_to_int64(const float64_t* src, int64_t* dst, const size_t& end, std::atomic<bool>& flag, const ConversionClampMethod method) {
         throw ErrorHandling::CPUIllegalInstruction("AVX512DQ");

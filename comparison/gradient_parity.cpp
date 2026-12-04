@@ -1,14 +1,15 @@
 /**
  * @file gradient_parity.cpp
  * @author GreenBean
- * @brief C++ side of the PyTorch gradient parity harness. Generates identical
- * inputs for every test case, executes the autograd graph, and writes raw
- * little-endian tensor bytes plus a text manifest under the requested output
- * directory (default comparison/generated-data). The Python driver
- * (comparison/gradient_parity.py) rebuilds the same graphs in PyTorch and
- * compares every gradient against the bytes written here.
- * @version 0.1
- * @date 2026-11-14
+ * @brief C++ side of the PyTorch gradient parity harness.
+ *
+ * Generates identical inputs for every test case, executes the autograd
+ * graph, and writes raw little-endian tensor bytes plus a text manifest under
+ * the requested output directory (default comparison/generated-data). The
+ * Python driver (comparison/gradient_parity.py) rebuilds the same graphs in
+ * PyTorch and compares every gradient against the bytes written here.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

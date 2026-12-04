@@ -2,8 +2,8 @@
  * @file GemmKernels.h
  * @author GreenBean
  * @brief GEMM kernels for different backends.
- * @version 0.1
- * @date 2026-10-18
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -23,22 +23,22 @@ namespace BeanTensor::Math::LinearAlgebra {
     [[nodiscard]] bool gemm_avx512_available() noexcept;
 
     /**
-     * @brief Runtime probe: are the VDPBF16PS (bf16 dot-product) GEMM kernels
-     * safe to execute? Requires AVX512BW for the 16-bit permutes as well.
+     * @brief Runtime probe: are the VDPBF16PS (BF16 dot-product) GEMM kernels
+     * safe to execute?
      * @return True when the CPU supports AVX512BF16 and AVX512BW.
      */
     [[nodiscard]] bool gemm_avx512_bf16_available() noexcept;
 
     /**
-     * @brief Runtime probe: are the F16C-widened fp16 GEMM kernels safe to
-     * execute? Requires AVX512BW for the packed-lane permutes as well.
+     * @brief Runtime probe: are the F16C-widened FP16 GEMM kernels safe to
+     * execute?
      * @return True when the CPU supports AVX512F, AVX512BW, and F16C.
      */
     [[nodiscard]] bool gemm_avx512_f16c_available() noexcept;
 
     /**
      * @brief Runtime probe: are the AVX512-VNNI integer dot-product GEMM
-     * kernels safe to execute? Requires AVX512BW for byte/word permutes.
+     * kernels safe to execute?
      * @return True when the CPU supports AVX512VNNI, AVX512F, and AVX512BW.
      */
     [[nodiscard]] bool gemm_avx512_vnni_available() noexcept;
@@ -112,22 +112,22 @@ namespace BeanTensor::Math::LinearAlgebra {
     void gemm_f64_rows_avx512(const float64_t*, const float64_t*, float64_t*, size_t, size_t, size_t, size_t);
 
     /**
-     * @brief AVX512BF16 row-range GEMM (bf16, FP32 accumulate).
+     * @brief AVX512BF16 row-range GEMM (BF16, FP32 accumulate).
      */
     void gemm_bf16_rows_avx512bf16(const bfloat16_t*, const bfloat16_t*, bfloat16_t*, size_t, size_t, size_t, size_t);
 
     /**
-     * @brief AVX512BF16 row-range GEMM (bf16x2, per-lane FP32 accumulate).
+     * @brief AVX512BF16 row-range GEMM (BF16x2, per-lane FP32 accumulate).
      */
     void gemm_bf16x2_rows_avx512bf16(const bfloat16x2_t*, const bfloat16x2_t*, bfloat16x2_t*, size_t, size_t, size_t, size_t);
 
     /**
-     * @brief AVX512F+F16C row-range GEMM (fp16, FP32 accumulate).
+     * @brief AVX512F+F16C row-range GEMM (FP16, FP32 accumulate).
      */
     void gemm_f16_rows_avx512f16c(const float16_t*, const float16_t*, float16_t*, size_t, size_t, size_t, size_t);
 
     /**
-     * @brief AVX512F+F16C row-range GEMM (fp16x2, per-lane FP32 accumulate).
+     * @brief AVX512F+F16C row-range GEMM (FP16x2, per-lane FP32 accumulate).
      */
     void gemm_f16x2_rows_avx512f16c(const float16x2_t*, const float16x2_t*, float16x2_t*, size_t, size_t, size_t, size_t);
 
@@ -172,12 +172,12 @@ namespace BeanTensor::Math::LinearAlgebra {
     void gemm_u64_rows_avx512dq(const uint64_t*, const uint64_t*, uint64_t*, size_t, size_t, size_t, size_t);
 
     /**
-     * @brief AVX2 row-range GEMM (packed int4x2, per-lane wrapping accumulate).
+     * @brief AVX2 row-range GEMM (packed INT4x2, per-lane wrapping accumulate).
      */
     void gemm_i4x2_rows_avx2(const int4x2_t*, const int4x2_t*, int4x2_t*, size_t, size_t, size_t, size_t);
 
     /**
-     * @brief AVX512VNNI row-range GEMM (packed int4x2, per-lane wrapping accumulate).
+     * @brief AVX512VNNI row-range GEMM (packed INT4x2, per-lane wrapping accumulate).
      */
     void gemm_i4x2_rows_avx512vnni(const int4x2_t*, const int4x2_t*, int4x2_t*, size_t, size_t, size_t, size_t);
 }

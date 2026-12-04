@@ -2,10 +2,11 @@
  * @file basic_ops_tests.cpp
  * @author GreenBean
  * @brief Reduction, optimization and shape ops tests - framework-free assertion suite.
+ *
  * Covers reshape, sgd_update/sgd_step, sum and argmax across the full dtype family (CPU threaded + SIMD tiers),
  * and the GPU (CUDA/HIP) paths for all four ops when a backend and device exist.
- * @version 0.4
- * @date 2026-10-26
+ * @version 0.4.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

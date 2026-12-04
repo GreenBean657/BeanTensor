@@ -1,28 +1,24 @@
 /**
  * @file BatchNormGCPU.cpp
  * @author GreenBean
- * @brief CPU backend for the batch_norm backward trampolines.
+ * @brief CPU backend for the batch_norm node entry points.
  * batch_norm_g_node (train) pass 1 recomputes per-channel mean/invstd from x
- * with the forward's accumulation rules (per-slot partials merged in chunk
- * order via the launch_reduce idiom); pass 2 computes per-channel sum(dy) and
- * sum(dy * x_hat); then dgamma = sum(dy * x_hat), dbeta = sum(dy), and the
- * pinned dx element formula (BatchNormGShared.h) fill deltas allocated
+ * with the forward's accumulation rules; pass 2 computes per-channel sum(dy)
+ * and sum(dy * x_hat); then dgamma = sum(dy * x_hat), dbeta = sum(dy), and
+ * the pinned dx element formula (BatchNormGShared.h) fill deltas allocated
  * directly in grad_dtype, so every delta leaves the node in the assigned
  * dtype by construction and needs no further boundary cast (GradDType.h).
  * batch_norm_g_eval_node (eval) treats the running statistics as graph
- * constants read live through Node::_saved (the project's first use of that
- * field): per-channel mean/invstd come from the saved buffers, one reduction
- * pass produces sum(dy) and sum(dy * x_hat) with the running-stat x_hat, and
- * the pinned eval dx element (gamma * invstd) * dy has no train correction
- * terms. Both trampolines dispatch on the input device: CPU tensors run the
- * typed kernels below, GPU tensors go to the CUDA/HIP launchers
- * (batch_norm_g_train_gpu / batch_norm_g_eval_gpu) through a POD argument
- * pack of offset-applied device pointers (BatchNormGArgs). Both trampolines
- * sync the tensors they read; every launch is drained on the caller thread
- * (a node fn runs under backward(), never inside a pool worker, so waiting
- * there is legal).
- * @version 0.3
- * @date 2026-10-30
+ * constants read live through Node::_saved: per-channel mean/invstd come from
+ * the saved buffers, one reduction pass produces sum(dy) and sum(dy * x_hat)
+ * with the running-stat x_hat, and the pinned eval dx element
+ * (gamma * invstd) * dy has no train correction terms. Both entry points
+ * dispatch on the input device: CPU tensors run the typed kernels below, GPU
+ * tensors go to the CUDA/HIP launchers (batch_norm_g_train_gpu /
+ * batch_norm_g_eval_gpu) through a POD argument pack of offset-applied
+ * device pointers (BatchNormGArgs).
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include <cstddef>
 #include <optional>
@@ -51,9 +47,9 @@ namespace BeanTensor::Tensors::detail {
     namespace {
         /**
          * Identity when the storage matches the working precision, unaccel
-         * widen for fp16/bf16 lanes, explicit widening cast for fp32 -> fp64.
+         * widen for FP16/BF16 lanes, explicit widening cast for FP32 -> FP64.
          * @brief Widen one storage element into the working precision W.
-         * @tparam W Working precision (fp32 unless the input storage is fp64).
+         * @tparam W Working precision (FP32 unless the input storage is FP64).
          * @tparam T Storage element type.
          */
         template<typename W, typename T>
@@ -69,7 +65,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Identity when the working precision matches the storage, RNE narrow
-         * for fp16/bf16 lanes, explicit narrowing cast for fp64 -> fp32 (RNE,
+         * for FP16/BF16 lanes, explicit narrowing cast for FP64 -> FP32 (RNE,
          * the same result the PERMISSIVE grad-conversion rule produces).
          * @brief Narrow one working-precision value into the storage dtype T.
          * @tparam T Storage element type.
@@ -95,7 +91,7 @@ namespace BeanTensor::Tensors::detail {
          * skipped; dgamma/dbeta are tiny and merged on the caller thread.
          * @brief CPU train-mode batch_norm backward for one storage/grad type pair.
          * @tparam T Input storage element type.
-         * @tparam W Working precision: fp64 for fp64 storage, fp32 otherwise.
+         * @tparam W Working precision: FP64 for FP64 storage, FP32 otherwise.
          * @tparam G Grad storage element type (grad_dtype).
          */
         template<typename T, typename W, typename G>
@@ -207,7 +203,7 @@ namespace BeanTensor::Tensors::detail {
          * dgamma/dbeta are tiny and merged on the caller thread.
          * @brief CPU eval-mode batch_norm backward for one storage/grad type pair.
          * @tparam T Input storage element type.
-         * @tparam W Working precision: fp64 for fp64 storage, fp32 otherwise.
+         * @tparam W Working precision: FP64 for FP64 storage, FP32 otherwise.
          * @tparam G Grad storage element type (grad_dtype).
          */
         template<typename T, typename W, typename G>
@@ -300,7 +296,7 @@ namespace BeanTensor::Tensors::detail {
      * the target first and converts into a pinned leaf buffer's dtype when a
      * later call mismatches. Syncs the tensors it reads. grad_dtype outside
      * the float set is refused: the forward only supports float inputs.
-     * @brief Backward trampoline for train-mode batch_norm.
+     * @brief Node entry point for train-mode batch_norm.
      * @param node Owning node (_scalar = eps).
      * @param output_grad Gradient of this node's output tensor, in grad_dtype.
      * @param inputs Input tensors of the forward op: x, gamma, beta.
@@ -430,7 +426,7 @@ namespace BeanTensor::Tensors::detail {
      * later call mismatches. Syncs the tensors it reads (the saved buffers
      * included). grad_dtype outside the float set is refused: the forward
      * only supports float inputs.
-     * @brief Backward trampoline for eval-mode batch_norm.
+     * @brief Node entry point for eval-mode batch_norm.
      * @param node Owning node (_scalar = eps, _saved = running buffers).
      * @param output_grad Gradient of this node's output tensor, in grad_dtype.
      * @param inputs Input tensors of the forward op: x, gamma, beta.

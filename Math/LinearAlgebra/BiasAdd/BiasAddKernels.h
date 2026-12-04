@@ -2,8 +2,8 @@
  * @file BiasAddKernels.h
  * @author GreenBean
  * @brief SIMD kernels + runtime probes for bias_add.
- * @version 0.1
- * @date 2026-10-20
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -28,22 +28,22 @@ namespace BeanTensor::Math::LinearAlgebra {
 
     /**
      * Computes out[i] = in[i] + bias[i % cols] over [begin, end). Single-rounding add, bit-identical to the scalar kernels.
-     * @brief AVX2 range bias_add (fp32).
+     * @brief AVX2 range bias_add (FP32).
      */
     void bias_add_f32_range_avx2(float32_t*, const float32_t*, const float32_t*, size_t, size_t, size_t);
     /**
      * Computes out[i] = in[i] + bias[i % cols] over [begin, end). Single-rounding add, bit-identical to the scalar kernels.
-     * @brief AVX2 range bias_add (fp64).
+     * @brief AVX2 range bias_add (FP64).
      */
     void bias_add_f64_range_avx2(float64_t*, const float64_t*, const float64_t*, size_t, size_t, size_t);
     /**
      * Computes out[i] = in[i] + bias[i % cols] over [begin, end). Single-rounding add, bit-identical to the scalar kernels.
-     * @brief AVX512F range bias_add (fp32).
+     * @brief AVX512F range bias_add (FP32).
      */
     void bias_add_f32_range_avx512(float32_t*, const float32_t*, const float32_t*, size_t, size_t, size_t);
     /**
      * Computes out[i] = in[i] + bias[i % cols] over [begin, end). Single-rounding add, bit-identical to the scalar kernels.
-     * @brief AVX512F range bias_add (fp64).
+     * @brief AVX512F range bias_add (FP64).
      */
     void bias_add_f64_range_avx512(float64_t*, const float64_t*, const float64_t*, size_t, size_t, size_t);
 }

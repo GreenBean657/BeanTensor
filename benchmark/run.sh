@@ -4,7 +4,7 @@
 # when a GPU build directory exists; the PyTorch comparison column runs when
 # the comparison venv exists. Results append to a dated log under
 # benchmark/results/ for trend comparison; docs/benchmarks.md holds the
-# published table with repro commands. Memory gate per project rule.
+# published table with rerun commands. Memory gate per project rule.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel 2>/dev/null || echo .)"
 

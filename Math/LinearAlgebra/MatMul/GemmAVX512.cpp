@@ -2,8 +2,8 @@
  * @file GemmAVX512.cpp
  * @author GreenBean
  * @brief AVX512F GEMM row-range kernels.
- * @version 0.1.1
- * @date 2026-10-18
+ * @version 0.1.2
+ * @date 2026-12-03
  */
 #include "Math/LinearAlgebra/MatMul/GemmKernels.h"
 
@@ -19,9 +19,9 @@
 
 namespace BeanTensor::Math::LinearAlgebra {
     /**
-     * Cached runtime variable - Gates AVX512F GEMM kernels on CPU support.
-     * @brief AVX512F verification, for FP32/FP64/32-bit GEMM kernels.
-     * @return T/F - AVX512F is supported by the CPU.
+     * Cached on first call; gates the AVX512F GEMM kernels on CPU support.
+     * @brief AVX512F verification for the FP32/FP64/32-bit GEMM kernels.
+     * @return True when the CPU supports AVX512F.
      */
     [[nodiscard]] bool gemm_avx512_available() noexcept {
         static const auto supported =
@@ -30,9 +30,9 @@ namespace BeanTensor::Math::LinearAlgebra {
     }
 
     /**
-     * Cached runtime variable - Gates AVX512BF16 GEMM kernels on CPU support.
-     * @brief AVX512BF16 && AVX512BW verification, for BF16/BF16x2 kernels.
-     * @return T/F - AVX512BF16 && AVX512BW  is supported by the CPU.
+     * Cached on first call; gates the AVX512BF16 GEMM kernels on CPU support.
+     * @brief AVX512BF16+AVX512BW verification for the BF16/BF16x2 kernels.
+     * @return True when the CPU supports AVX512BF16 and AVX512BW.
      */
     [[nodiscard]] bool gemm_avx512_bf16_available() noexcept {
         static const auto supported =
@@ -42,9 +42,9 @@ namespace BeanTensor::Math::LinearAlgebra {
     }
 
     /**
-     * Cached runtime variable - Gates AVX512F16C GEMM kernels on CPU support.
-     * @brief AVX512F16C && AVX512BW && AVX512F verification, for F16C/F16Cx2 kernels.
-     * @return T/F - AVX512F16C && AVX512BW && AVX512F is supported by the CPU.
+     * Cached on first call; gates the F16C-widened FP16 GEMM kernels on CPU support.
+     * @brief AVX512F+AVX512BW+F16C verification for the FP16/FP16x2 kernels.
+     * @return True when the CPU supports AVX512F, AVX512BW, and F16C.
      */
     [[nodiscard]] bool gemm_avx512_f16c_available() noexcept {
         static const auto supported =
@@ -55,9 +55,9 @@ namespace BeanTensor::Math::LinearAlgebra {
     }
 
     /**
-     * Cached runtime variable - Gates AVX512VNNI GEMM kernels on CPU support.
-     * @brief AVX512VNNI && AVX512F && AVX512BW verification, for 16 bit masked kernels.
-     * @return T/F - AVX512VNNI && AVX512F && AVX512BW is supported by the CPU.
+     * Cached on first call; gates the AVX512VNNI GEMM kernels on CPU support.
+     * @brief AVX512VNNI+AVX512F+AVX512BW verification for the integer GEMM kernels.
+     * @return True when the CPU supports AVX512VNNI, AVX512F, and AVX512BW.
      */
     [[nodiscard]] bool gemm_avx512_vnni_available() noexcept {
         static const auto supported =
@@ -68,9 +68,9 @@ namespace BeanTensor::Math::LinearAlgebra {
     }
 
     /**
-     * Cached runtime variable - Gates AVX512DQ GEMM kernels on CPU support.
-     * @brief AVX512F && AVX512DQ verification, for 16 bit masked kernels.
-     * @return T/F - AVX512F && AVX512DQ is supported by the CPU.
+     * Cached on first call; gates the AVX512DQ GEMM kernels on CPU support.
+     * @brief AVX512F+AVX512DQ verification for the 64-bit integer GEMM kernels.
+     * @return True when the CPU supports AVX512F and AVX512DQ.
      */
     [[nodiscard]] bool gemm_avx512_dq_available() noexcept {
         static const auto supported =
@@ -84,7 +84,7 @@ namespace BeanTensor::Math::LinearAlgebra {
          * Indices 0..31 select from the first source, 32..63 select from the second source.
          * Consumed by the BF16 kernel and every VNNI kernel.
          * @note Lane equation "out[2l] = a16[l], out[2l+1] = b16[l]"
-         * @brief Interleave two sources low 16 lanes into dot-product k-pairs.
+         * @brief Interleave two sources' low 16 lanes into dot-product k-pairs.
          */
         alignas(64) constexpr uint16_t ZIP2[32] = {
             0, 32, 1, 33, 2, 34, 3, 35, 4, 36, 5, 37, 6, 38, 7, 39,
@@ -95,8 +95,8 @@ namespace BeanTensor::Math::LinearAlgebra {
         // PAIR_LO out[2l] = a16[2l] (lo lane of a's packed element l).
 
         /**
-         * Index vectors for the packed bf16x2 layout, where each 32-bit unit holds (LO, HI) lanes.
-         * Dot instruction consumes one lane per k-slice. PAIR_LO picks the lo half of every packed unit.
+         * Index vector for the packed BF16x2 layout, where each 32-bit unit holds (LO, HI) lanes.
+         * The dot instruction consumes one lane per k-slice. PAIR_LO picks the lo half of every packed unit.
          * @note Lane equation "out[2l] = a16[2l], out[2l+1] = b16[2l]"
          * @brief Extract the lo lane of each packed unit into dpbf16 pairs.
          */
@@ -105,8 +105,8 @@ namespace BeanTensor::Math::LinearAlgebra {
             16, 48, 18, 50, 20, 52, 22, 54, 24, 56, 26, 58, 28, 60, 30, 62
         };
         /**
-         * Index vectors for the packed bf16x2 layout, where each 32-bit unit holds (LO, HI) lanes.
-         * Dot instruction consumes one lane per k-slice. PAIR_HI picks the hi half of every packed unit.
+         * Index vector for the packed BF16x2 layout, where each 32-bit unit holds (LO, HI) lanes.
+         * The dot instruction consumes one lane per k-slice. PAIR_HI picks the hi half of every packed unit.
          * @note Lane equation "out[2l] = a16[2l+1], out[2l+1] = b16[2l+1]"
          * @brief Extract the hi lane of each packed unit into dpbf16 pairs.
          */
@@ -116,8 +116,8 @@ namespace BeanTensor::Math::LinearAlgebra {
         };
 
         /**
-         * Index vectors for the packed bf16x2 B rows. One lane of every packed unit contiguously into the low 256 bits.
-         * A single CVTPH_PS will widen it.
+         * Index vector for the packed FP16x2 B rows. Collapses one lane of every packed
+         * unit contiguously into the low 256 bits; a single CVTPH_PS widens it.
          * @note Lane equation "out[l] = in[2l]"
          * @brief Collapse the lo (resp. hi) FP16 lane of 16 packed units.
          */
@@ -126,8 +126,8 @@ namespace BeanTensor::Math::LinearAlgebra {
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
         };
         /**
-         * Index vectors for the packed bf16x2 B rows. One lane of every packed unit contiguously into the hi 256 bits.
-         * A single CVTPH_PS will widen it.
+         * Index vector for the packed FP16x2 B rows. Collapses one lane of every packed
+         * unit contiguously into the hi 256 bits; a single CVTPH_PS widens it.
          * @note Lane equation "out[l] = in[2l+1]"
          * @brief Collapse the hi FP16 lane of 16 packed units.
          */
@@ -136,9 +136,9 @@ namespace BeanTensor::Math::LinearAlgebra {
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
         };
         /**
-         * Index vector for the pakced stores. Input is [lo 0..15 | hi 0..15] across the zmm's two 256-bit halves.
+         * Index vector for the packed stores. Input is [lo 0..15 | hi 0..15] across the zmm's two 256-bit halves.
          * Output restores packed (lo, hi) unit order.
-         * @note Lane Equation "out[2l] = in[l], out[2l+1] = in[16+l]"
+         * @note Lane equation "out[2l] = in[l], out[2l+1] = in[16+l]"
          * @brief ZIP lo/hi accumulator planes for packed unit order.
          */
         alignas(64) constexpr uint16_t ZIP_STORE[32] = {
@@ -148,7 +148,7 @@ namespace BeanTensor::Math::LinearAlgebra {
 
         /**
          * Low bits set over 16x 16-bit lanes; cols == 16 yields all-ones without invoking undefined behavior.
-         * (Shift stays under 32)
+         * The shift stays under 32.
          * @brief Column mask over 16 16-bit elements.
          * @param cols Valid column count of [0, 16]
          * @return Mask with the low col bits set.
@@ -170,9 +170,9 @@ namespace BeanTensor::Math::LinearAlgebra {
         }
 
         /**
-         * bit based memcpy handles single objects, while here we need two adjacent elements.
-         * Function keeps unique memcpy with a static_assert for elemnt size instead of a length-blind void* load.
-         * @brief Load the 32-bit pair formed by two adjacent bf16 elements.
+         * bit_cast_memcpy handles single objects; loading two adjacent BF16 elements
+         * needs one memcpy with a static_assert on the element size instead of a length-blind void* load.
+         * @brief Load the 32-bit pair formed by two adjacent BF16 elements.
          * @return uint32_t with p[0] in the low half, p[1] in the high half.
          */
         [[nodiscard]] uint32_t load_bf16_pair(const bfloat16_t* p) {
@@ -185,8 +185,8 @@ namespace BeanTensor::Math::LinearAlgebra {
 
     /**
      * Four A rows share each loaded "B" vector (4x16 registers, one accumulator per row-block)
-     * FP32 accumulate via FMA in order. Column tails run m asked, row tails single-row. B loads are unaligned.
-     * Masked-off lanes are zero and contibute nothing (present but "skipped").
+     * FP32 accumulate via FMA in order. Column tails run masked, row tails single-row. B loads are unaligned.
+     * Masked-off lanes are zero and contribute nothing (present but "skipped").
      * @brief AVX512F row-range GEMM (FP32 FMA accumulate).
      * @param a Row-major A, m x k; only rows [row_begin, row_end) are read.
      * @param b Row-major B, k x n.
@@ -239,8 +239,8 @@ namespace BeanTensor::Math::LinearAlgebra {
     }
     /**
      * Four A rows share each loaded "B" vector (4x8 registers, one accumulator per row-block)
-     * FP64 accumulate via FMA in order. Column tails run m asked, row tails single-row. B loads are unaligned.
-     * Masked-off lanes are zero and contibute nothing (present but "skipped").
+     * FP64 accumulate via FMA in order. Column tails run masked, row tails single-row. B loads are unaligned.
+     * Masked-off lanes are zero and contribute nothing (present but "skipped").
      * @brief AVX512F row-range GEMM (FP64 FMA accumulate).
      * @param a Row-major A, m x k; only rows [row_begin, row_end) are read.
      * @param b Row-major B, k x n.
@@ -293,9 +293,8 @@ namespace BeanTensor::Math::LinearAlgebra {
     }
 
     /**
-     * bf16 GEMM via VDPBF16PS: native bf16 multiply with FP32 accumulate.
-     * Probably works.
-     * @brief AVX512BF16 row-range GEMM (bf16, FP32 accumulate).
+     * BF16 GEMM via VDPBF16PS: native BF16 multiply with FP32 accumulate.
+     * @brief AVX512BF16 row-range GEMM (BF16, FP32 accumulate).
      * @param a Row-major A, m x k; only rows [row_begin, row_end) are read.
      * @param b Row-major B, k x n.
      * @param c Row-major C, m x n; only rows [row_begin, row_end) are written.
@@ -309,10 +308,10 @@ namespace BeanTensor::Math::LinearAlgebra {
         const auto zip2 = _mm512_loadu_si512(ZIP2);
         const auto k2 = k & ~size_t{1};
         /**
-         * Narrow 16 FP32 lanes to bf16. Full 32-byte store when the block is
+         * Narrow 16 FP32 lanes to BF16. Full 32-byte store when the block is
          * complete; the tail round-trips through a stack buffer so columns
          * past n are never touched.
-         * @brief Store one 16-column fp32 accumulator block as bf16.
+         * @brief Store one 16-column FP32 accumulator block as BF16.
          * @param dst First output element of the C row block.
          * @param acc FP32 accumulators, 16 lanes.
          * @param cols Valid column count, [0, 16]; less than 16 stores via a bounded memcpy.
@@ -449,11 +448,11 @@ namespace BeanTensor::Math::LinearAlgebra {
     }
 
     /**
-     * Packed bf16x2 GEMM. the packed 32-bit unit's two lanes are
+     * Packed BF16x2 GEMM. The packed 32-bit unit's two lanes are
      * independent outputs, so B's lanes are extracted per k-row pair (PAIR_LO/PAIR_HI)
      * and A's lane pairs are rebuilt by scalar bit ops into broadcast pairs.
      * Dual FP32 accumulators per column lane, zipped back to packed order on store.
-     * @brief AVX512BF16 row-range GEMM (bf16x2, per-lane FP32 accumulate).
+     * @brief AVX512BF16 row-range GEMM (BF16x2, per-lane FP32 accumulate).
      * @param a Row-major A, m x k; only rows [row_begin, row_end) are read.
      * @param b Row-major B, k x n.
      * @param c Row-major C, m x n; only rows [row_begin, row_end) are written.
@@ -469,12 +468,12 @@ namespace BeanTensor::Math::LinearAlgebra {
         const auto zip_store = _mm512_loadu_si512(ZIP_STORE);
         const auto k2 = k & ~size_t{1};
         /**
-         * Narrow both lane accumulators to bf16, then zip the lo/hi
+         * Narrow both lane accumulators to BF16, then zip the lo/hi
          * planes back to packed unit order. Full 64-byte store when the block is complete.
-         * @brief Store one 16-column packed bf16x2 accumulator block.
+         * @brief Store one 16-column packed BF16x2 accumulator block.
          * @param dst First packed output element of the C row block.
-         * @param acc_lo FP32 accumulators for the lo bf16 lane, 16 columns.
-         * @param acc_hi FP32 accumulators for the hi bf16 lane, 16 columns.
+         * @param acc_lo FP32 accumulators for the lo BF16 lane, 16 columns.
+         * @param acc_hi FP32 accumulators for the hi BF16 lane, 16 columns.
          * @param cols Valid packed-column count, [0, 16]; less than 16 stores via a bounded memcpy.
          * @note Lambda subcall. Self-execution prohibited.
          */
@@ -592,11 +591,10 @@ namespace BeanTensor::Math::LinearAlgebra {
         }
     }
 
-    //TODO: AVX512-FP16 workaround (not supported on testing CPU.)
     /**
-     * FP16 GEMM via AVX512F+F16C (avoiding 512-FP16): native fp16 multiply with FP32 accumulate.
+     * FP16 GEMM via AVX512F+F16C (avoiding 512-FP16): native FP16 multiply with FP32 accumulate.
      * Halves widened with F16C and multiplied in FP32 with FMA.
-     * @brief AVX512F+F16C row-range GEMM (fp16, FP32 accumulate).
+     * @brief AVX512F+F16C row-range GEMM (FP16, FP32 accumulate).
      * @param a Row-major A, m x k; only rows [row_begin, row_end) are read.
      * @param b Row-major B, k x n.
      * @param c Row-major C, m x n; only rows [row_begin, row_end) are written.
@@ -610,11 +608,11 @@ namespace BeanTensor::Math::LinearAlgebra {
         const auto k16 = k + 15 & ~size_t{15};
         std::vector<float32_t> panel_storage(4 * k16);
         /**
-         * Widens one A row of fp16 into FP32 in 16-lane steps, so the inner loop broadcasts plain floats.
+         * Widens one A row of FP16 into FP32 in 16-lane steps, so the inner loop broadcasts plain floats.
          * Tail lanes past kk_max load as zero through the mask, and the panel is padded to a multiple of 16.
          * @note Lambda subcall. Self-execution prohibited.
-         * @brief Widen one fp16 A row into an FP32 panel.
-         * @param src First element of the fp16 A row.
+         * @brief Widen one FP16 A row into an FP32 panel.
+         * @param src First element of the FP16 A row.
          * @param dst FP32 panel destination, at least kk_max rounded up to 16 elements.
          * @param kk_max Valid element count of the row (the inner dimension k).
          */
@@ -627,10 +625,9 @@ namespace BeanTensor::Math::LinearAlgebra {
             }
         };
         /**
-         * Narrow 16 FP32 lanes to fp16 (RNE) as two 256-bit halves.
-         * _mm512_cvtps_ph is coded HORRIBLY due to developers who don't know how to write simple safe conversions.
-         * Split matches full behavior without unsafe sign-conversion.
-         * @brief Store one 16-column fp32 accumulator block as fp16.
+         * Narrow 16 FP32 lanes to FP16 (RNE) as two 256-bit halves; the split
+         * avoids the sign-conversion hazard of _mm512_cvtps_ph.
+         * @brief Store one 16-column FP32 accumulator block as FP16.
          * @param dst First output element of the C row block.
          * @param acc FP32 accumulators, 16 lanes.
          * @param cols Valid column count, [0, 16]; less than 16 stores via a bounded memcpy.
@@ -726,18 +723,11 @@ namespace BeanTensor::Math::LinearAlgebra {
         }
     }
 
-    /*
-     * Packed fp16x2 GEMM: the packed unit's two lanes are collapsed out of each
-     * B vector with permutexvar (COLLAPSE_LO/HI), widened with F16C, and FMA'd
-     * into dual FP32 accumulators; A lanes are scalar-extracted broadcasts.
-     * Zipped back to packed order on store.
-     * @brief AVX512F+F16C row-range GEMM (fp16x2, per-lane FP32 accumulate).
-     */
-
     /**
-     * Packed FP16x2 GEMM: the packed unit's two lanes are collapsed out of each B vector, widened,
-     * and FMA'ed into 2x FP32 accum. Zipped back into packed order during store.
-     * @brief AVX512F+F16C row-range GEMM (fp16x2, per-lane FP32 accumulate).
+     * Packed FP16x2 GEMM: the packed unit's two lanes are collapsed out of each
+     * B vector with permutexvar (COLLAPSE_LO/HI), widened with F16C, and accumulated
+     * in dual FP32 accumulators. Zipped back to packed order on store.
+     * @brief AVX512F+F16C row-range GEMM (FP16x2, per-lane FP32 accumulate).
      * @param a Row-major A, m x k; only rows [row_begin, row_end) are read.
      * @param b Row-major B, k x n.
      * @param c Row-major C, m x n; only rows [row_begin, row_end) are written.
@@ -752,14 +742,14 @@ namespace BeanTensor::Math::LinearAlgebra {
         const auto collapse_hi = _mm512_loadu_si512(COLLAPSE_HI);
         const auto zip_store = _mm512_loadu_si512(ZIP_STORE);
         /**
-         * Narrow both lane accumulators to fp16 as two 256-bit halves
-         * then zip the lo/hi planes back to packed unit order
-         * Full 64-byte store when complete!
-         * Correct function call for this is again coded by idiots. sign-conversion trips.
-         * @brief Store one 16-column packed fp16x2 accumulator block.
+         * Narrow both lane accumulators to FP16 as two 256-bit halves, then zip
+         * the lo/hi planes back to packed unit order. Full 64-byte store when the
+         * block is complete; the split avoids the sign-conversion hazard of
+         * _mm512_cvtps_ph.
+         * @brief Store one 16-column packed FP16x2 accumulator block.
          * @param dst First packed output element of the C row block.
-         * @param acc_lo FP32 accumulators for the lo fp16 lane, 16 columns.
-         * @param acc_hi FP32 accumulators for the hi fp16 lane, 16 columns.
+         * @param acc_lo FP32 accumulators for the lo FP16 lane, 16 columns.
+         * @param acc_hi FP32 accumulators for the hi FP16 lane, 16 columns.
          * @param cols Valid packed-column count, [0, 16]; less than 16 stores via a bounded memcpy.
          * @note Lambda subcall. Self-execution prohibited.
          */
@@ -866,7 +856,7 @@ namespace BeanTensor::Math::LinearAlgebra {
 
         /**
          * Zero-extends: [0,255] fits s16 exactly, so we can compute
-         * the true product against the sign-extended int8 side. Masked-off lanes
+         * the true product against the sign-extended INT8 side. Masked-off lanes
          * are zero (never -1 as with sign extension) and dead to the zip.
          * @brief Masked load + widen of 16 B elements to s16, zero-extended.
          * @param p Pointer to the first of up to 16 B-row bytes.
@@ -880,7 +870,7 @@ namespace BeanTensor::Math::LinearAlgebra {
         }
         /**
          * Zero-extends: [0,255] fits s16 exactly, so we can compute
-         * the true product against the sign-extended int8 side. Masked-off lanes
+         * the true product against the sign-extended INT8 side. Masked-off lanes
          * are zero (never -1 as with sign extension) and dead to the zip.
          * @brief Masked load + widen of 16 B elements to s16, zero-extended.
          * @param p Pointer to the first of up to 16 B-row bytes.
@@ -896,7 +886,7 @@ namespace BeanTensor::Math::LinearAlgebra {
         /**
          * Store path for the integer kernels: the accumulator lanes are
          * 32-bit (wrapping), the output dtype T is 8 or 16 bits, and masked
-         * stores cannot narrow. Dump to stack array and then take the firsts cols lanes,
+         * stores cannot narrow. Dump to stack array and then take the first cols lanes,
          * storing individually with static_cast<T>(lane).
          * @brief Store the low cols lanes of a wrapping 32-bit accumulator, truncated to T.
          * @param dst Output position; receives exactly cols elements.
@@ -1051,7 +1041,7 @@ namespace BeanTensor::Math::LinearAlgebra {
          * wrapping 32-bit and truncating each result to int16_t on store.
          * Every product is exact in 32 bits, so every result is
          * bit-identical.
-         * @brief Row-range GEMM (int16, wrapping 32-bit accumulate).
+         * @brief Row-range GEMM (INT16, wrapping 32-bit accumulate).
          * @param a Row-major A, m x k; only rows [row_begin, row_end) are read.
          * @param b Row-major B, k x n.
          * @param c Row-major C, m x n; only rows [row_begin, row_end) are written.
@@ -1183,7 +1173,7 @@ namespace BeanTensor::Math::LinearAlgebra {
          * Exact for unsigned inputs: both operands are offset into signed
          * range before the product, and the offset correction is applied
          * mod 2^32, so every result is bit-identical.
-         * @brief Row-range GEMM (uint16, wrapping 32-bit accumulate).
+         * @brief Row-range GEMM (UINT16, wrapping 32-bit accumulate).
          * @param a Row-major A, m x k; only rows [row_begin, row_end) are read.
          * @param b Row-major B, k x n.
          * @param c Row-major C, m x n; only rows [row_begin, row_end) are written.
@@ -1373,7 +1363,7 @@ namespace BeanTensor::Math::LinearAlgebra {
         /**
          * Multiplies the A rows [row_begin, row_end) by B, keeping the low
          * 32 bits of each product and accumulating mod 2^32. The low bits
-         * are sign-agnostic, so one implementation serves int32 and uint32
+         * are sign-agnostic, so one implementation serves INT32 and UINT32
          * and every result is bit-identical to a scalar wrapping reference.
          * @brief Row-range GEMM (32-bit elements, mod-2^32 arithmetic).
          * @param a Row-major A, m x k; only rows [row_begin, row_end) are read.
@@ -1433,7 +1423,7 @@ namespace BeanTensor::Math::LinearAlgebra {
         /**
          * Multiplies the A rows [row_begin, row_end) by B, keeping the low
          * 64 bits of each product and accumulating mod 2^64. The low bits
-         * are sign-agnostic, so one implementation serves int64 and uint64
+         * are sign-agnostic, so one implementation serves INT64 and UINT64
          * and every result is bit-identical to a scalar wrapping reference.
          * @brief Row-range GEMM (64-bit elements, mod-2^64 arithmetic).
          * @param a Row-major A, m x k; only rows [row_begin, row_end) are read.
@@ -1501,7 +1491,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j]. Public wrapper around the internal template to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j].
      */
     void gemm_i8_rows_avx512vnni(const int8_t* a, const int8_t* b, int8_t* c,
                                  const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -1519,7 +1509,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j]. Public wrapper around the internal template to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j].
      */
     void gemm_u8_rows_avx512vnni(const uint8_t* a, const uint8_t* b, uint8_t* c,
                                  const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -1537,7 +1527,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j]. Public wrapper around the internal kernel to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j].
      */
     void gemm_i16_rows_avx512vnni(const int16_t* a, const int16_t* b, int16_t* c,
                                   const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -1555,7 +1545,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j]. Public wrapper around the internal kernel to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j].
      */
     void gemm_u16_rows_avx512vnni(const uint16_t* a, const uint16_t* b, uint16_t* c,
                                   const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -1573,7 +1563,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^32. Public wrapper around the internal template to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^32.
      */
     void gemm_i32_rows_avx512(const int32_t* a, const int32_t* b, int32_t* c,
                               const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -1591,7 +1581,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^32. Public wrapper around the internal template to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^32.
      */
     void gemm_u32_rows_avx512(const uint32_t* a, const uint32_t* b, uint32_t* c,
                               const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -1609,7 +1599,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^64. Public wrapper around the internal template to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^64.
      */
     void gemm_i64_rows_avx512dq(const int64_t* a, const int64_t* b, int64_t* c,
                                 const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -1627,7 +1617,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^64. Public wrapper around the internal template to provide a concrete function pointer.
+     * @note Computes C[i][j] = sum_k A[i][k]*B[k][j] mod 2^64.
      */
     void gemm_u64_rows_avx512dq(const uint64_t* a, const uint64_t* b, uint64_t* c,
                                 const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {
@@ -1636,7 +1626,7 @@ namespace BeanTensor::Math::LinearAlgebra {
 
     namespace {
         /**
-         * @brief Sign-extend the lo nibble (bits [3:0]) of a packed int4x2 byte to int16_t.
+         * @brief Sign-extend the lo nibble (bits [3:0]) of a packed INT4x2 byte to int16_t.
          * @param v The packed byte.
          * @return The sign-extended lo nibble in [-8, 7].
          */
@@ -1645,7 +1635,7 @@ namespace BeanTensor::Math::LinearAlgebra {
             return static_cast<int16_t>(nib >= 8 ? nib - 16 : nib);
         }
         /**
-         * @brief Sign-extend the hi nibble (bits [7:4]) of a packed int4x2 byte to int16_t.
+         * @brief Sign-extend the hi nibble (bits [7:4]) of a packed INT4x2 byte to int16_t.
          * @param v The packed byte.
          * @return The sign-extended hi nibble in [-8, 7].
          */
@@ -1655,9 +1645,9 @@ namespace BeanTensor::Math::LinearAlgebra {
         }
 
         /**
-         * Widened form of 16 packed int4x2 bytes: one 512-bit plane per
+         * Widened form of 16 packed INT4x2 bytes: one 512-bit plane per
          * nibble lane, 32 lanes each. Produced by widen_nibbles_to_s16 and
-         * consumed only by the int4x2 GEMM inner loop.
+         * consumed only by the INT4x2 GEMM inner loop.
          * @brief Lo and hi nibble planes of 16 packed bytes, as s16 lanes.
          */
         struct alignas(64) S16NibblePair {
@@ -1673,7 +1663,7 @@ namespace BeanTensor::Math::LinearAlgebra {
          * the hi plane. Each byte widens to 16 bits before the hi nibble is
          * shifted down.
          * @brief Masked load of 16 packed bytes, widened lo/hi lanes to s16.
-         * @param p Pointer to the first of 16 packed int4x2 bytes.
+         * @param p Pointer to the first of 16 packed INT4x2 bytes.
          * @param mask Byte-lane mask over the 64-byte load.
          * @return The lo/hi s16 planes, one byte's nibbles per lane pair.
          */
@@ -1717,12 +1707,12 @@ namespace BeanTensor::Math::LinearAlgebra {
         }
 
         /**
-         * Runs two independent signed-4-bit GEMMs in one pass! The lo
+         * Runs two independent signed-4-bit GEMMs in one pass. The lo
          * nibble lane of each packed input byte forms one output matrix,
          * the hi nibble lane the other. Accumulates in wrapping 32-bit per
          * lane and truncates each result to its nibble on store so the output is
          * bit-identical to the scalar wrapping reference.
-         * @brief Row-range GEMM (packed int4x2, per-lane wrapping accumulate).
+         * @brief Row-range GEMM (packed INT4x2, per-lane wrapping accumulate).
          * @param a Row-major A, m x k packed bytes; only rows [row_begin, row_end) are read.
          * @param b Row-major B, k x n packed bytes.
          * @param c Row-major C, m x n packed bytes; only rows [row_begin, row_end) are written.
@@ -1920,7 +1910,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * of each packed input byte forms one output matrix, the hi nibble lane
      * the other. Accumulates in wrapping 32-bit per lane and truncates each
      * result to its nibble on store.
-     * @brief AVX512VNNI row-range GEMM (packed int4x2, per-lane wrapping accumulate).
+     * @brief AVX512VNNI row-range GEMM (packed INT4x2, per-lane wrapping accumulate).
      * @param a Row-major A, m x k packed bytes; only rows [row_begin, row_end) are read.
      * @param b Row-major B, k x n packed bytes.
      * @param c Row-major C, m x n packed bytes; only rows [row_begin, row_end) are written.
@@ -1928,7 +1918,7 @@ namespace BeanTensor::Math::LinearAlgebra {
      * @param n Column count of B and C.
      * @param row_begin First row computed.
      * @param row_end One past the last row computed.
-     * @note Computes C_lo[i][j] = sum_k lo(A[i][k])*lo(B[k][j]). Public wrapper around the internal kernel to provide a concrete function pointer.
+     * @note Computes C_lo[i][j] = sum_k lo(A[i][k])*lo(B[k][j]).
      */
     void gemm_i4x2_rows_avx512vnni(const int4x2_t* a, const int4x2_t* b, int4x2_t* c,
                                    const size_t k, const size_t n, const size_t row_begin, const size_t row_end) {

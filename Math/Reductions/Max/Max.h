@@ -1,9 +1,9 @@
 /**
  * @file Max.h
  * @author GreenBean
- * @brief Entry point for max (cpu vs gpu).
- * @version 0.1
- * @date 2026-10-25
+ * @brief Entry point for max (CPU vs GPU).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

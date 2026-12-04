@@ -6,8 +6,8 @@
  * every backend TU — CPU, CUDA device code, HIP device code — can include it.
  * Every backend must perform exactly the operations pinned here, in this
  * order, so results are bit-identical across backends for fixed inputs.
- * @version 0.1
- * @date 2026-10-30
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -45,15 +45,15 @@ namespace BeanTensor::Tensors::detail::batch_norm_shared {
         return numel / channels;
     }
 
-    // --- Pinned arithmetic-order contract (verbatim from the plan's Global Constraints) ---
+    // --- Pinned arithmetic-order contract ---
     //
     //   invstd = 1/sqrt(var + eps); x_hat = (x - mean) * invstd; y = x_hat * gamma[c] + beta[c].
     //   Running-stat blend, evaluated as three separately rounded steps, momentum
     //   narrowed once into the working precision, no FMA contraction:
     //     a = running * (1 - m); b = batch_stat * m; new_running = a + b.
     //
-    // Working precision W: fp64 for fp64 input, fp32 otherwise (fp16/bf16
-    // included — no fp64 kernel math for half inputs). eps and momentum are
+    // Working precision W: FP64 for FP64 input, FP32 otherwise (FP16/BF16
+    // included — no FP64 kernel math for half inputs). eps and momentum are
     // float64_t at the API and narrowed once into W. A half-precision running
     // buffer stores the blend narrowed (RNE) once on store.
     //

@@ -1,11 +1,12 @@
 /**
  * @file MinCPU.cpp
  * @author GreenBean
- * @brief CPU backend for min. Hosts the Tensor::min method definition
- * (mirrors how Tensor::sum lives in SumCPU.cpp); min has no autograd node —
- * the output never joins the computation graph.
- * @version 0.1
- * @date 2026-10-25
+ * @brief CPU backend for the min op.
+ * @internal
+ * Hosts the Tensor::min method definition; min has no autograd node, so the output never joins the computation graph.
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cstdint>
 #include <future>
@@ -61,7 +62,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * @brief Is a scalar float exactly +/-0.0? (bit test, no float ==)
          * @param v Value to test.
-         * @return T/F - the magnitude bits are all zero.
+         * @return True when the magnitude bits are all zero.
          */
         template<typename T>
         [[nodiscard]] bool fp_is_zero(const T v) {
@@ -100,7 +101,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Canonical quiet NaN lane bits (fp16 0x7E00, bf16 0x7FC0).
+         * @brief Canonical quiet NaN lane bits (FP16 0x7E00, BF16 0x7FC0).
          * @return The canonical NaN bits of the lane type.
          */
         template<typename H>
@@ -114,7 +115,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief +inf lane bits, the min identity (fp16 0x7C00, bf16 0x7F80).
+         * @brief +inf lane bits, the min identity (FP16 0x7C00, BF16 0x7F80).
          * @return The identity bits of the lane type.
          */
         template<typename H>
@@ -128,8 +129,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * The winner is carried as raw lane bits; comparison runs on the widened fp32 lane.
-         * fp16/bf16 -> fp32 is injective, so a comparison tie means identical lane bits,
+         * The winner is carried as raw lane bits; comparison runs on the widened FP32 lane.
+         * FP16/BF16 -> FP32 is injective, so a comparison tie means identical lane bits,
          * except for the +0.0/-0.0 pair, which canonicalizes to -0.0 for min.
          * @brief Combine two half-precision lane partials, min semantics.
          * @param a_bits Left partial lane bits.
@@ -156,7 +157,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Scalar range min (fp32/fp64), +inf identity, NaN-propagating combine.
+         * @brief Scalar range min (FP32/FP64), +inf identity, NaN-propagating combine.
          * @param data Input elements.
          * @param begin First element compared.
          * @param end One past the last element compared.
@@ -172,7 +173,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Scalar range min (fp16/bf16), raw winning lane bits.
+         * @brief Scalar range min (FP16/BF16), raw winning lane bits.
          * @param data Input elements.
          * @param begin First element compared.
          * @param end One past the last element compared.
@@ -190,7 +191,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Lanes reduce independently; the per-lane winners may come from different elements
          * (same convention as Sum's per-lane totals).
-         * @brief Scalar range min (fp16x2/bf16x2, per-lane, raw winning lane bits).
+         * @brief Scalar range min (FP16x2/BF16x2, per-lane, raw winning lane bits).
          * @param data Input elements.
          * @param begin First element compared.
          * @param end One past the last element compared.
@@ -228,7 +229,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Scalar range min (int4x2, per-lane signed compare).
+         * @brief Scalar range min (INT4x2, per-lane signed compare).
          * @param data Input elements.
          * @param begin First element compared.
          * @param end One past the last element compared.
@@ -339,7 +340,6 @@ namespace BeanTensor::Tensors::detail {
             case DType::Int8: case DType::UInt8: case DType::Int16: case DType::UInt16:
             case DType::Int32: case DType::UInt32: case DType::Int64: case DType::UInt64: {
                 /**
-                 * Runs min_range_int<T> over every chunk and drains the futures.
                  * @brief Threaded integer min for one concrete element type.
                  * @param data Base pointer, offset already applied.
                  * @note Lambda subcall. Self-execution prohibited.

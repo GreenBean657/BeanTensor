@@ -1,10 +1,10 @@
 /**
  * @file BceCPU.cpp
  * @author GreenBean
- * @brief CPU backend for bce (probability form). Hosts the Tensor::bce method
- * definition, mirroring how Tensor::mse lives in MseCPU.cpp.
- * @version 0.1
- * @date 2026-11-10
+ * @brief CPU backend for bce (probability form). Hosts the Tensor::bce
+ * method definition.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>
@@ -155,10 +155,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * fp32 accumulates in fp32, fp64 in fp64. Predictions are clamped to
+         * FP32 accumulates in FP32, FP64 in FP64. Predictions are clamped to
          * [eps, 1 - eps] before the log; the same clamped value is used in
          * backward by construction.
-         * @brief Scalar range BCE partial (fp32/fp64).
+         * @brief Scalar range BCE partial (FP32/FP64).
          * @param p Predictions, read only.
          * @param t Targets, read only.
          * @param begin First element processed.
@@ -178,7 +178,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Scalar range BCE partial (fp16/bf16, widened fp32 compute).
+         * @brief Scalar range BCE partial (FP16/BF16, widened FP32 compute).
          * @param p Predictions, read only.
          * @param t Targets, read only.
          * @param begin First element processed.
@@ -201,7 +201,7 @@ namespace BeanTensor::Tensors::detail {
          * Both lanes of every element feed ONE scalar accumulator: the loss is
          * a single mean over all logical values, so packed dtypes divide by
          * 2 * numel on store.
-         * @brief Scalar range BCE partial (fp16x2/bf16x2, per-lane fp32 compute).
+         * @brief Scalar range BCE partial (FP16x2/BF16x2, per-lane FP32 compute).
          * @param p Predictions, read only.
          * @param t Targets, read only.
          * @param begin First element processed.
@@ -228,8 +228,8 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * Chunks the BCE reduction across the pool into per-chunk partials (fp32
-     * for fp32/halfs/packed, fp64 for fp64), merges the partials in fp64,
+     * Chunks the BCE reduction across the pool into per-chunk partials (FP32
+     * for FP32/halfs/packed, FP64 for FP64), merges the partials in FP64,
      * divides by the logical element count (2 * numel for packed) and narrows
      * into out. Float reduction order is backend-defined, so float losses are
      * not guaranteed bit-identical between CPU/SIMD/GPU tiers.
@@ -344,7 +344,7 @@ namespace BeanTensor::Tensors {
      * @throws ErrorHandling::MismatchedShapes Shapes differ, or a tensor is empty.
      * @throws ErrorHandling::MismatchedDTypes Operand dtypes differ.
      * @throws ErrorHandling::MismatchedDevices Operand devices differ.
-     * @throws ErrorHandling::NotImplemented Non-contiguous operand, integer storage, or int4x2.
+     * @throws ErrorHandling::NotImplemented Non-contiguous operand, integer storage, or INT4x2.
      * @throws ErrorHandling::InvalidProbability Target is non-finite or outside [0, 1].
      */
     Tensor Tensor::bce(const Tensor& target) const & {

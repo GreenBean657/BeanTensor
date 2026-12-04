@@ -2,19 +2,23 @@
  * @file Csv.h
  * @author GreenBean
  * @brief CSV dataset loading: a file on disk becomes a tensor pair the
- * existing DataLoader consumes directly — features {N, F} in a caller-chosen
- * numeric dtype and integer class labels {N} with the string mapping kept
- * and queryable through CsvDataset::label_names. Scope ruling (docs/roadmap.md):
- * CSV is the supported standard data format for this task; the MNIST IDX
- * reader stays demo-private and formats like Parquet or Arrow are out of
- * scope. Parsing contract (docs/architecture.md): header detection is
- * automatic unless overridden; the delimiter is inferred from comma,
- * semicolon, or tab unless overridden; a column is numeric when its first
- * non-empty cell parses as a number and categorical otherwise, with label
- * ids in first-seen order; empty cells in numeric columns become NaN while
- * empty cells in categorical columns are an error; blank lines are skipped.
- * @version 0.1
- * @date 2026-11-09
+ * existing DataLoader consumes directly.
+ * Features {N, F} in a caller-chosen numeric dtype and integer class labels
+ * {N} with the string mapping kept and queryable through
+ * CsvDataset::label_names. Parsing contract (docs/architecture.md): header
+ * detection is automatic unless overridden; the delimiter is inferred from
+ * comma, semicolon, or tab unless overridden; a column is numeric when its
+ * first non-empty cell parses as a number and categorical otherwise, with
+ * label ids in first-seen order; empty cells in numeric columns become NaN
+ * while empty cells in categorical columns are an error; blank lines are
+ * skipped.
+ * @internal
+ * Scope ruling (docs/roadmap.md): CSV is the supported standard data format
+ * for this task; the MNIST IDX reader stays demo-private and formats like
+ * Parquet or Arrow are out of scope.
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

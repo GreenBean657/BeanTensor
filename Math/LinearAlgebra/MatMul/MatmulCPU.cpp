@@ -2,8 +2,8 @@
  * @file MatmulCPU.cpp
  * @author GreenBean
  * @brief CPU backend for matmul.
- * @version 0.2
- * @date 2026-10-25
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <future>
@@ -32,7 +32,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Scalar fallback for FP32/FP64 in ikj order: the innermost j loop is unit-stride over both B and C,
          * so the compiler auto-vectorizes it even without the AVX TUs.
-         * @brief Scalar row-range GEMM (fp32/fp64).
+         * @brief Scalar row-range GEMM (FP32/FP64).
          * @param a Row-major A, m x k; only rows [row_begin, row_end) are read.
          * @param b Row-major B, k x n.
          * @param c Row-major C, m x n; only rows [row_begin, row_end) are written.
@@ -60,8 +60,8 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Goes through the unaccelerated conversion pathway, untracked.
-         * @brief Widen one fp16/bf16 lane to fp32.
-         * @param v The fp16 or bf16 lane.
+         * @brief FP16/BF16 -> FP32 lane widening.
+         * @param v The FP16 or BF16 lane.
          * @return The lane as float32_t.
          */
         template<typename H>
@@ -75,8 +75,8 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Goes through the unaccelerated conversion pathway, untracked and PERMISSIVE.
-         * @brief Narrow one fp32 accumulator to fp16/bf16.
-         * @param v The fp32 accumulator.
+         * @brief FP32 -> FP16/BF16 accumulator narrowing.
+         * @param v The FP32 accumulator.
          * @return The accumulator rounded to the half type.
          */
         template<typename H>
@@ -89,7 +89,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Maps float16x2_t to float16_t and bfloat16x2_t to bfloat16_t.
+         * Maps float16x2_t -> float16_t and bfloat16x2_t -> bfloat16_t.
          * @brief Lane type of a packed dtype.
          * @tparam P Packed dtype.
          */
@@ -123,7 +123,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * ijk order with an FP32 accumulator per output element,
          * matching the GPU backends' FP32-compute gemm_ex semantics.
-         * @brief Scalar row-range GEMM (fp16/bf16, FP32 accumulate).
+         * @brief Scalar row-range GEMM (FP16/BF16, FP32 accumulate).
          * @param a Row-major A, m x k; only rows [row_begin, row_end) are read.
          * @param b Row-major B, k x n.
          * @param c Row-major C, m x n; only rows [row_begin, row_end) are written.
@@ -148,7 +148,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Each packed element holds two independent lanes, so every output element runs two FP32 accumulators (lo/hi)
          * and packs on store. ijk order, same FP32-accumulate semantics as gemm_rows_half.
-         * @brief Scalar row-range GEMM (fp16x2/bf16x2, per-lane FP32 accumulate).
+         * @brief Scalar row-range GEMM (FP16x2/BF16x2, per-lane FP32 accumulate).
          * @param a Row-major A, m x k; only rows [row_begin, row_end) are read.
          * @param b Row-major B, k x n.
          * @param c Row-major C, m x n; only rows [row_begin, row_end) are written.
@@ -211,7 +211,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Sign-extended lo nibble (bits [3:0]) of a packed int4x2 byte, as int8_t.
+         * @brief Sign-extended lo nibble (bits [3:0]) of a packed INT4x2 byte, as int8_t.
          * @param v The packed byte.
          * @return The sign-extended lo nibble in [-8, 7].
          */
@@ -221,7 +221,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Sign-extended hi nibble (bits [7:4]) of a packed int4x2 byte, as int8_t.
+         * @brief Sign-extended hi nibble (bits [7:4]) of a packed INT4x2 byte, as int8_t.
          * @param v The packed byte.
          * @return The sign-extended hi nibble in [-8, 7].
          */
@@ -233,7 +233,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Per-lane modular arithmetic (same contract as gemm_rows_int, two independent 4-bit lanes per element).
          * Each lane's products accumulate in uint32_t and wrap to the nibble on store.
-         * @brief Scalar row-range GEMM (int4x2, per-lane wrap semantics).
+         * @brief Scalar row-range GEMM (INT4x2, per-lane wrap semantics).
          * @param a Row-major A, m x k; only rows [row_begin, row_end) are read.
          * @param b Row-major B, k x n.
          * @param c Row-major C, m x n; only rows [row_begin, row_end) are written.
@@ -260,7 +260,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * fp32/fp64 dispatch AVX512F -> AVX2+FMA -> scalar. fp16/bf16 dispatch to the VDPBF16PS / F16C-widened AVX512 kernels
+         * FP32/FP64 dispatch AVX512F -> AVX2+FMA -> scalar. FP16/BF16 dispatch to the VDPBF16PS / F16C-widened AVX512 kernels
          * (packed x2 included) where supported, otherwise to their scalar conversion-pathway kernels.
          * @brief Runtime SIMD dispatch for GEMM row kernels.
          * @tparam T Element type.
@@ -387,7 +387,7 @@ namespace BeanTensor::Tensors::detail {
          * so freeing or syncing any of them drains the workers first, as the workers hold raw buffer pointers.
          * When the C output span fits one CCD's LLC the chunks are submitted to the calling thread's CCD group
          * (submit_to_group) so the cache-resident destination is written locally; otherwise they go to the whole
-         * pool exactly as before. The chunk count still assumes all t_count threads — group workers simply claim
+         * pool. The chunk count still assumes all t_count threads — group workers simply claim
          * multiple chunks from the queue.
          * @brief Batched, row-blocked GEMM launcher with CCD-local routing.
          * @tparam T Element type.

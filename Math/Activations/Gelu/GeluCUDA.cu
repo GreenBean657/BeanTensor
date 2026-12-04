@@ -2,12 +2,8 @@
  * @file GeluCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for GELU.
- * Divergent twin of Math/Activations/Gelu/GeluHIP.cpp — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing,
- * same NaN/Inf contract.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <cstdint>
@@ -33,8 +29,8 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Elementwise GELU: out[i] = 0.5*in[i]*(1+erf(in[i]/sqrt(2))).  Half and
-         * packed dtypes widen to fp32, compute, and narrow RNE.  The piecewise
-         * non-finite branches are applied in the fp32 compute width.
+         * packed dtypes widen to FP32, compute, and narrow RNE.  The piecewise
+         * non-finite branches are applied in the FP32 compute width.
          * @brief Elementwise GELU kernel (float kinds).
          * @param in Input tensor data, numel elements.
          * @param out Output tensor data, numel elements.

@@ -2,9 +2,9 @@
  * @file Convolution.h
  * @author GreenBean
  * @brief Public entry point for Conv2d: forward declarations for the CPU/GPU
- * im2col, col2im, and conv2d backends, plus the Conv2dG backward trampoline.
- * @version 0.1
- * @date 2026-10-28
+ * im2col, col2im, and conv2d backends, plus the Conv2dG node entry point.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -107,10 +107,12 @@ namespace BeanTensor::Tensors {
 #endif
 
         /**
-         * Backward trampoline for Conv2d. Recomputes im2col(x) from _inputs[0],
-         * materializes dyT {M,K}, then accumulates dW, db, and dx using the
-         * existing GEMM helpers and transpose_last2.
-         * @brief Conv2d backward trampoline.
+         * @brief Conv2d node entry point.
+         * @internal
+         * Recomputes im2col(x) from _inputs[0], materializes dyT {M,K}, then
+         * accumulates dW, db, and dx using the existing GEMM helpers and
+         * transpose_last2.
+         * @endinternal
          * @param output_grad Gradient of the conv2d output, in grad_dtype.
          * @param inputs Input tensors of the forward op: (x, weight, [bias]).
          * @param n_inputs 2 for bias-less, 3 for bias.
@@ -119,19 +121,19 @@ namespace BeanTensor::Tensors {
         void conv2d_g_node(Node*, Tensor* output_grad, Tensor** inputs, size_t n_inputs, DataTypes::DType grad_dtype);
 
         /**
-         * dtype-dispatching col2im host helper.
-         * @brief col2im accumulation by dtype.
+         * Dtype-dispatching col2im host helper.
+         * @brief Col2im accumulation by dtype.
          */
         void col2im_dispatch(const Tensor& col, const Tensor& dx, const Conv2dShape& s, uint32_t stride, uint32_t padding);
 
         /**
-         * dtype-dispatching rowsum over axis 0 of a {M,K} tensor.
-         * @brief rowsum helper.
+         * Dtype-dispatching rowsum over axis 0 of a {M,K} tensor.
+         * @brief Rowsum helper.
          */
         void rowsum_mk_dispatch(const Tensor& src, const Tensor& out);
 
         /**
-         * dtype-dispatching NCHW bias add.
+         * Dtype-dispatching NCHW bias add.
          * @brief NCHW bias epilogue.
          */
         void bias_add_nchw_dispatch(const Tensor& bias, const Tensor& out);

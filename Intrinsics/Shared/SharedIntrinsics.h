@@ -2,8 +2,8 @@
  * @file SharedIntrinsics.h
  * @author GreenBean
  * @brief Conversion helpers shared between the scalar, AVX2 and AVX512 dtype paths.
- * @version 0.1
- * @date 2026-10-15
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 #include <cmath>
@@ -16,13 +16,13 @@
 
 namespace BeanTensor::Intrinsics::detail {
     /**
-     * Convert within standard DTypes
-     * @tparam src SRC Type to convert from
-     * @tparam dst DST Type to convert to
-     * @param src_v SRC Value to convert from
-     * @param flag_met Log overflow and other casting errors.
-     * @param method Permissive Method for log overflow methods.
-     * @return DST Value to convert to
+     * @brief Convert between two standard dtypes, clamping overflow and underflow.
+     * @tparam src Type to convert from.
+     * @tparam dst Type to convert to.
+     * @param src_v Value to convert.
+     * @param flag_met Set on overflow, underflow, or other casting errors.
+     * @param method Active ConversionClampMethod.
+     * @return Value converted to dst.
      */
     template<typename src, typename dst> requires
             (

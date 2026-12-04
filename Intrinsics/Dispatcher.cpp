@@ -1,15 +1,15 @@
 /**
  * @file Dispatcher.cpp
  * @author GreenBean
- * @brief CPU dtype conversion dispatcher definitions. The finalize task stays an
- * unrestricted pool submit: it only joins chunk futures and swaps pointers after
- * the real work, so it carries no CCD-locality requirement. It joins the chunk
- * futures with a helping wait (HelpWait) — a plain blocking f.get() inside the
+ * @brief CPU dtype conversion dispatcher definitions.
+ * @internal
+ * The finalize task stays an unrestricted pool submit: it only joins chunk futures and
+ * swaps pointers after the real work, so it carries no CCD-locality requirement. It joins
+ * the chunk futures with a helping wait (HelpWait) — a plain blocking f.get() inside the
  * pool task could deadlock now that FIFO claim order no longer exists.
- * Runtime feature dispatch is centralized through dispatch_has_feature so the
- * scalar fallback TU never emits AVX code.
- * @version 0.5
- * @date 2026-10-25
+ * @endinternal
+ * @version 0.5.1
+ * @date 2026-12-03
  */
 #include "Dispatcher.h"
 
@@ -23,7 +23,6 @@
 
 namespace BeanTensor::Intrinsics::detail {
     /**
-     * Dispatch a CPU tensor conversion to a new dtype. Explores branches to locate the correct conversion & acceleration type.
      * @brief Launch a CPU-based conversion operation for the given tensor.
      * @param t The tensor to convert.
      * @param new_dtype The target data type.
@@ -48,7 +47,7 @@ namespace BeanTensor::Intrinsics::detail {
         auto flag = std::make_shared<std::atomic<bool>>(false);
 
         // Runtime-gated AVX512 fast paths.
-        // dispatch_has_feature() lives in DispatchFeatures.cpp, which carries the ISA flags this file must not.
+        // dispatch_has_feature() lives in DispatchFeatures.cpp so this file never emits AVX codegen.
         const bool avx512_bf16 = dispatch_has_feature(CPUFeatureSetType_AVX512BF16);
         const bool avx512_f = dispatch_has_feature(CPUFeatureSetType_AVX512F);
         const auto avx512_dq = dispatch_has_feature(CPUFeatureSetType_AVX512DQ);
@@ -158,7 +157,7 @@ namespace BeanTensor::Intrinsics::detail {
 
 
         // Finalize on pool after chunks assigned. Move buffers and flip dtype metadata.
-        // A clamp violation under a non-permission method is rethrown from the future at tensor.sync().
+        // A clamp violation under a non-PERMISSIVE method is rethrown from the future at tensor.sync().
         const auto finalize = Threading::GetCPUThreadPool().submit(
             [&t, new_dtype, new_nbytes, flag, futures = std::move(futures)] {
                 Threading::GetCPUThreadPool().HelpWait(futures);

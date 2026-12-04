@@ -1,9 +1,9 @@
 /**
  * @file Conv2dGCUDA.cu
  * @author GreenBean
- * @brief CUDA implementation of the Conv2d backward trampoline.
- * @version 0.3
- * @date 2026-10-28
+ * @brief CUDA implementation of the Conv2d node entry point.
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <cstdint>

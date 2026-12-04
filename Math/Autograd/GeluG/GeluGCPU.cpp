@@ -1,9 +1,10 @@
 /**
  * @file GeluGCPU.cpp
  * @author GreenBean
- * @brief CPU backend for GELU backward (gelu_g), plus the gelu_g backward trampoline.
- * @version 0.1
- * @date 2026-11-10
+ * @brief CPU backend for GELU backward (gelu_g), plus the gelu_g backward
+ * node entry point.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <type_traits>
 #include <vector>
@@ -29,7 +30,7 @@ namespace BeanTensor::Tensors::detail {
          * dx[i] = dy[i] * gelu'(x[i]) using std::erf in the storage width.  The
          * piecewise branches match gelu_exact_lane so forward/backward agree at
          * the non-finite limits.
-         * @brief Scalar range GELU backward (fp32/fp64).
+         * @brief Scalar range GELU backward (FP32/FP64).
          * @param dx Output gradient buffer (written, not accumulated).
          * @param x Forward input of the GELU.
          * @param dy Upstream gradient.
@@ -44,9 +45,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Half-dtype GELU backward: widen x and dy to fp32, multiply dy by the
+         * Half-dtype GELU backward: widen x and dy to FP32, multiply dy by the
          * derivative, narrow RNE.
-         * @brief Scalar range GELU backward (fp16/bf16).
+         * @brief Scalar range GELU backward (FP16/BF16).
          * @param dx Output gradient buffer (written, not accumulated).
          * @param x Forward input of the GELU.
          * @param dy Upstream gradient.
@@ -65,7 +66,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Packed-dtype GELU backward: per-lane widen, derivative, multiply, narrow,
          * repack on store.
-         * @brief Scalar range GELU backward (fp16x2/bf16x2).
+         * @brief Scalar range GELU backward (FP16x2/BF16x2).
          * @param dx Output gradient buffer (written, not accumulated).
          * @param x Forward input of the GELU.
          * @param dy Upstream gradient.
@@ -203,7 +204,7 @@ namespace BeanTensor::Tensors::detail {
      * carries grad_dtype; gelu_g requires dy/x/dx in one dtype, so x is
      * boundary-cast into grad_dtype (GradDType.h, the single conversion rule)
      * when it differs.  Syncs output_grad and x first.
-     * @brief Backward trampoline for GELU.
+     * @brief Node entry point for GELU.
      * @param output_grad Gradient of this node's output tensor, in grad_dtype.
      * @param inputs Input tensors of the forward op.
      * @param n_inputs Number of entries in inputs.

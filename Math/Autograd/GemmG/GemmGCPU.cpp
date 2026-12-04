@@ -1,11 +1,11 @@
 /**
  * @file GemmGCPU.cpp
  * @author GreenBean
- * @brief Backward trampoline for matmul (gemm_g_node). No dedicated backend:
- * dA = dOut * B^T and dB = A^T * dOut reuse the existing matmul path, with
- * the transposes materialized by transpose_last2_cpu/gpu.
- * @version 0.2
- * @date 2026-10-23
+ * @brief Node entry point for matmul (gemm_g_node). No dedicated
+ * backend: dA = dOut * B^T and dB = A^T * dOut reuse the existing matmul path,
+ * with the transposes materialized by transpose_last2_cpu/gpu.
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <vector>
@@ -25,7 +25,7 @@ namespace BeanTensor::Tensors::detail {
      * rule) before the multiply — dA/dB are then computed in and carry grad_dtype.
      * The transpose is materialized into a contiguous scratch tensor so the
      * existing matmul path (CPU kernels or GPU BLAS) is reused for every dtype.
-     * @brief Backward trampoline for matmul (gemm).
+     * @brief Node entry point for matmul (gemm).
      * @param output_grad Gradient of this node's output tensor, in grad_dtype.
      * @param inputs Input tensors of the forward op.
      * @param n_inputs Number of entries in inputs.

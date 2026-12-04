@@ -1,13 +1,14 @@
 /**
  * @file BatchNorm.cpp
  * @author GreenBean
- * @brief BatchNorm module implementation: constructor validation
- * (num_features > 0, 0 < momentum <= 1, eps > 0), gamma = ones / beta = zeros
- * parameter registration on the Module base, address-stable running-stat
- * slot allocation (mean zeros, var ones, requires_grad false), and the
- * train/eval forward through Tensor::batch_norm.
- * @version 0.3
- * @date 2026-11-05
+ * @brief Batch normalization module implementation.
+ * @internal
+ * Constructor validates num_features > 0, 0 < momentum <= 1, eps > 0, then
+ * registers gamma = ones and beta = zeros and allocates the address-stable
+ * running-stat slots (mean zeros, var ones, requires_grad false).
+ * @endinternal
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include "Module/BatchNorm.h"
 
@@ -94,8 +95,10 @@ namespace BeanTensor::Modules {
     }
 
     /**
+     * @internal
      * Parameter values are overwritten from the file's tensor records after
      * construction; this only establishes shapes and registry.
+     * @endinternal
      * @param spec Architecture spec for this node only.
      * @param dtype Parameter dtype for the rebuilt parameters.
      * @param device Device to hold the rebuilt parameters on.

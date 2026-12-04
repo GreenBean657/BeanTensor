@@ -1,9 +1,9 @@
 /**
  * @file Equal.h
  * @author GreenBean
- * @brief Entry point for elementwise equal (cpu vs gpu).
- * @version 0.1.1
- * @date 2026-10-22
+ * @brief Entry point for elementwise equal (CPU vs GPU).
+ * @version 0.1.2
+ * @date 2026-12-03
  */
 #pragma once
 

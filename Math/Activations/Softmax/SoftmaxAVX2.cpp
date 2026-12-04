@@ -2,12 +2,11 @@
  * @file SoftmaxAVX2.cpp
  * @author GreenBean
  * @brief AVX2+FMA kernels for standalone rank-2 softmax.
- * Compiled with -mavx2 -mfma -mf16c; execution is gated at runtime via
- * softmax_avx2_available(). The current implementation preserves the 1e-5
- * accuracy contract by using scalar std::exp per element; AVX2 is used for
- * the max-subtract stage, the remainder is scalar.
- * @version 0.1
- * @date 2026-10-28
+ * The current implementation preserves the 1e-5 accuracy contract by using
+ * scalar std::exp per element; AVX2 is used for the max-subtract stage, the
+ * remainder is scalar.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>

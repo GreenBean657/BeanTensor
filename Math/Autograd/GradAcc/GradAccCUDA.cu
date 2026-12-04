@@ -2,12 +2,8 @@
  * @file GradAccCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for the grad_acc op (gradient accumulation g += d).
- * Divergent twin of Math/Autograd/GradAcc/GradAccHIP.cpp — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing,
- * same wrap integer adds.
- * @version 0.1
- * @date 2026-10-20
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <cstdint>
@@ -27,11 +23,13 @@ namespace BeanTensor::Tensors::detail {
 
     namespace {
         /**
+         * @internal
          * Elementwise w[i] += d[i]. Floats single-rounding add in storage width;
-         * fp16 widen to fp32, add, narrow RNE; packed dtypes per lane; integers
-         * wrap through the unsigned twin; int4x2 wraps per nibble. Matches the
+         * FP16 widen to FP32, add, narrow RNE; packed dtypes per lane; integers
+         * wrap through the unsigned twin; INT4x2 wraps per nibble. Matches the
          * CPU grad_acc kernels. Launched as grid_for(numel) blocks of BT_GPU_THREADS
          * threads, grid-stride over numel.
+         * @endinternal
          * @brief Gradient accumulation kernel (all dtypes).
          * @param w Accumulator (gradient) data, updated in place, numel elements.
          * @param d Delta data added into w, numel elements.
@@ -88,7 +86,7 @@ namespace BeanTensor::Tensors::detail {
     /**
      * Queues the launch on the CPU thread pool (High priority) and returns; the shared
      * future is given to both tensors, and errors surface at sync(). dtype and numel
-     * come from g; d is read with the same dtype and element count. Matches the CPU grad_acc.
+     * come from g; d is read with the same dtype and element count.
      * @brief GPU gradient accumulation g += d (all dtypes).
      * @param g Accumulator gradient tensor, updated in place.
      * @param d Delta tensor added into g.
@@ -108,10 +106,12 @@ namespace BeanTensor::Tensors::detail {
         // Raw pointers captured by value: the future lands on both tensors, so
         // buffer teardown always drains this worker first.
         /**
+         * @internal
          * Captures raw pointers, offsets, dtype and numel by value, so the lambda stays valid after the enclosing call returns.
          * Dispatches on dtype to run_grad_acc, which launches the accumulate kernel on the default stream, then calls cudaStreamSynchronize(nullptr) so the future completes only once the buffer writes are done.
          * An unsupported dtype throws ErrorHandling::NotImplemented.
          * Runs on a CPU thread pool thread (High priority) via the async pool; the host call has already returned. Any exception thrown here (including a failed CUDA_CHECK_ERROR) is captured in the shared future and rethrown at sync().
+         * @endinternal
          * @brief Async pool worker that launches the grad_acc kernel for the tensor dtype and syncs the stream.
          */
         const auto worker = [=] {

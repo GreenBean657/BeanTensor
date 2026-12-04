@@ -2,13 +2,14 @@
  * @file grad_dtype_tests.cpp
  * @author GreenBean
  * @brief Gradient-dtype knob tests - framework-free assertion suite.
+ *
  * Covers Tensor::set_grad_dtype (pinning before the first backward, widening
  * and narrowing of an existing gradient, the Reject/Allow policy, same-dtype
  * no-op, non-leaf and no-gradient errors), Tensor::grad_dtype, the
  * validate-then-apply contract of Module::set_grad_dtype over a whole subtree,
  * Module::grad_dtype(name), and the DataTypes::is_narrowing_conversion table.
- * @version 0.1
- * @date 2026-10-23
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstddef>

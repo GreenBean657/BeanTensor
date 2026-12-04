@@ -1,11 +1,9 @@
 /**
  * @file ReluGAVX2.cpp
  * @author GreenBean
- * @brief AVX2+FMA kernels for relu backward (fp32/fp64). Compiled with
- * -mavx2 -mfma -mf16c; execution is gated at runtime via
- * relu_g_avx2_available().
- * @version 0.1
- * @date 2026-10-20
+ * @brief AVX2+FMA kernels for relu backward (FP32/FP64).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <immintrin.h>
 
@@ -15,7 +13,6 @@
 namespace BeanTensor::Math::Autograd {
 
     /**
-     * Cached through IncludedCPUFeatures(); callers gate every AVX2 kernel on this.
      * @brief AVX2 && FMA verification, for autograd kernels.
      * @return True when the CPU supports AVX2 and FMA.
      */
@@ -25,9 +22,11 @@ namespace BeanTensor::Math::Autograd {
     }
 
     /**
+     * @internal
      * Processes 8 lanes per step over [begin, end); the remainder runs scalar.
      * Uses an ordered, quiet x > 0 compare and a select (not a multiply): NaN in x gives 0, NaN in a selected dy lane propagates, bit-identical to the scalar kernels.
-     * @brief AVX2 range relu backward (fp32).
+     * @endinternal
+     * @brief AVX2 range relu backward (FP32).
      * @param dx Output gradient buffer.
      * @param x Forward input buffer.
      * @param dy Upstream gradient buffer.
@@ -48,9 +47,11 @@ namespace BeanTensor::Math::Autograd {
     }
 
     /**
+     * @internal
      * Processes 4 lanes per step over [begin, end); the remainder runs scalar.
      * Uses an ordered, quiet x > 0 compare and a select (not a multiply): NaN in x gives 0, NaN in a selected dy lane propagates, bit-identical to the scalar kernels.
-     * @brief AVX2 range relu backward (fp64).
+     * @endinternal
+     * @brief AVX2 range relu backward (FP64).
      * @param dx Output gradient buffer.
      * @param x Forward input buffer.
      * @param dy Upstream gradient buffer.

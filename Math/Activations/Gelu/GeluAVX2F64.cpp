@@ -1,17 +1,14 @@
 /**
  * @file GeluAVX2F64.cpp
  * @author GreenBean
- * @brief AVX2+FMA kernel for GELU forward (fp64 only).
- * Compiled with -mavx2 -mfma -mf16c; execution is gated at runtime via
- * gelu_avx2_available().
- * @internal Split from GeluAVX2.cpp so this TU can carry -ffp-contract=off
- * (the f64 tier is bit-compared against the scalar exact-lane reference in
- * tests/gelu_tests.cpp, and FMA contraction breaks that across compilers)
- * while the fp32 kernels keep full FMA codegen in the unpinned TU. Do not
- * merge this file back into its fp32 sibling: the separate translation unit
- * IS the fix.
- * @version 0.1
- * @date 2026-12-02
+ * @brief AVX2+FMA kernel for GELU forward (FP64 only).
+ * @internal
+ * Split from the FP32 sibling: FMA contraction breaks bit-parity with
+ * the scalar reference (tests/gelu_tests.cpp) across compilers, so the
+ * FP64 kernels live in their own translation unit. Do not merge the two.
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <immintrin.h>
 
@@ -23,7 +20,7 @@ namespace BeanTensor::Math::Activations {
      * Computes out[i] = gelu(in[i]) over [begin, end), 4 lanes per step.  The
      * tail runs scalar.  Uses the exact std::erf backend with the same
      * saturation branches as the scalar kernel.
-     * @brief AVX2 range GELU (fp64).
+     * @brief AVX2 range GELU (FP64).
      * @param out Output buffer.
      * @param in Input buffer.
      * @param begin First element computed.

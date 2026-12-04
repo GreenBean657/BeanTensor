@@ -2,9 +2,8 @@
  * @file ConvolutionCudaShared.h
  * @author GreenBean
  * @brief CUDA device kernels and host launchers shared by Conv2d forward/backward.
- * Divergent twin of ConvolutionHipShared.h.
- * @version 0.1
- * @date 2026-10-28
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

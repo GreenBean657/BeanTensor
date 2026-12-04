@@ -1,9 +1,9 @@
 /**
  * @file Lz77.cpp
  * @author GreenBean
- * @brief Implementation of the from-scratch LZ77 codec declared in Lz77.h.
- * @version 0.1
- * @date 2026-11-05
+ * @brief Implementation of the LZ77 codec declared in Lz77.h.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include "Serialization/Lz77.h"
 

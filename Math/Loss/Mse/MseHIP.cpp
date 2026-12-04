@@ -2,12 +2,8 @@
  * @file MseHIP.cpp
  * @author GreenBean
  * @brief HIP/ROCm backend for the mse op (mean squared error loss).
- * Divergent twin of Math/Loss/Mse/MseCUDA.cu — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing,
- * same accumulator taxonomy as the CPU backend.
- * @version 0.3
- * @date 2026-10-26
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -28,9 +24,9 @@ namespace BeanTensor::Tensors::detail {
         // --------------------------- mse kernels ---------------------------
 
         /**
-         * fp16/bf16 and the lanes of packed x2 widen to fp32; fp64 and the
-         * integer dtypes (int4x2 unpacks nibbles) widen to fp64. j is the
-         * LOGICAL element index: for packed dtypes and int4x2 it indexes
+         * FP16/BF16 and the lanes of packed x2 widen to FP32; FP64 and the
+         * integer dtypes (INT4x2 unpacks nibbles) widen to FP64. j is the
+         * LOGICAL element index: for packed dtypes and INT4x2 it indexes
          * lanes/nibbles within base[j >> 1]; for plain dtypes it indexes
          * base[j] directly.
          * @brief Widen logical element j of an operand to the accumulator.
@@ -62,14 +58,14 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Grid-stride over the logical elements: each thread accumulates
          * (p_j - t_j)^2 in Acc, then a shared-memory tree reduces the block
-         * into partials[blockIdx.x] (fp64 upcast, exact from fp32). Mirrors
-         * the CPU's per-chunk fp32/fp64 partials.
+         * into partials[blockIdx.x] (FP64 upcast, exact from FP32). Mirrors
+         * the CPU's per-chunk FP32/FP64 partials.
          * @brief mse per-block partial kernel (all dtypes).
          * @param p Predictions, storage elements.
          * @param t Targets, storage elements.
-         * @param partials Per-block fp64 partial output, gridDim.x elements.
+         * @param partials Per-block FP64 partial output, gridDim.x elements.
          * @param numel Storage element count.
-         * @param lane_factor Logical elements per storage element (2 for packed/int4x2, else 1).
+         * @param lane_factor Logical elements per storage element (2 for packed/INT4x2, else 1).
          */
         template<typename T, typename Acc>
         __global__ void mse_partial_kernel(const T* __restrict__ p, const T* __restrict__ t,
@@ -99,13 +95,13 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Clamp to the dtype range, then truncate toward zero — the same
-         * narrowing rule as the CPU store_loss_mean. The uint64/int64 maxima
-         * round UP to 2^64/2^63 in fp64, so the >= guard returns the true
+         * narrowing rule as the CPU store_loss_mean. The UINT64/INT64 maxima
+         * round UP to 2^64/2^63 in FP64, so the >= guard returns the true
          * integer max before the static_cast (UB at exactly 2^64/2^63).
          * A NaN mean stores 0 (there is no integer NaN). The bounds are
          * computed on the host (device code cannot rely on numeric_limits)
          * and passed as T so the guard can return the exact limit value.
-         * @brief Narrow an fp64 MSE mean to an integer dtype.
+         * @brief Narrow an FP64 MSE mean to an integer dtype.
          * @param v FP64 mean.
          * @param lo T's lowest().
          * @param hi T's max().
@@ -128,15 +124,15 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Single block reduces the per-block fp64 partials to the mean
+         * Single block reduces the per-block FP64 partials to the mean
          * (total / n_logical) and stores it narrowed into out[0]: floats RNE
-         * (bf16 with the CPU-matching flush), packed dtypes duplicate the
+         * (BF16 with the CPU-matching flush), packed dtypes duplicate the
          * scalar mean into both lanes (the loss is one scalar), integers
          * clamp to the dtype range and truncate (a NaN mean stores 0),
-         * int4x2 clamps to [-8, 7]. lo/hi carry the integer dtype bounds and
+         * INT4x2 clamps to [-8, 7]. lo/hi carry the integer dtype bounds and
          * are ignored for float kinds — the CPU store_loss_mean contract.
          * @brief mse finalize kernel.
-         * @param partials Per-block fp64 partials, nblocks elements.
+         * @param partials Per-block FP64 partials, nblocks elements.
          * @param nblocks Number of valid partials.
          * @param n_logical Logical element count the mean divides by.
          * @param lo Integer dtype lower bound (value of type T); ignored for float kinds.

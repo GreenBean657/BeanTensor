@@ -2,6 +2,7 @@
  * @file elementwise_tests.cpp
  * @author GreenBean
  * @brief Elementwise arithmetic/broadcasting tests - framework-free assertion suite.
+ *
  * Covers add/sub/mul/div/pow (tensor-tensor with NumPy-style broadcasting and
  * tensor-scalar), exp/log, across the full dtype family on CPU: arithmetic
  * correctness, every broadcasting case, scalar narrowing into non-float dtypes,
@@ -9,15 +10,14 @@
  * Also covers the GPU (CUDA/HIP) paths for every op — arithmetic, broadcasting,
  * scalar narrowing, edge semantics — and asserts bit-exact CPU<->GPU parity
  * across all 15 dtypes for add/sub/mul/div (tensor-tensor, broadcast, and
- * tensor-scalar), which is the first exercise of the device-side parity claim.
- * Also covers the runtime-gated AVX2/AVX512 contiguous kernels: direct kernel
- * parity against the scalar applies (sentinel + random values, odd sizes,
- * bit-exact), end-to-end dispatch checks for the packed and unsigned paths,
- * and phase 2's additions: tensor-scalar splat kernels (plain and
- * scalar-on-the-left) exercised directly and end to end, row-decomposition
- * broadcast dispatch, and the per-nibble Int4x2 kernels.
- * @version 0.6
- * @date 2026-10-23
+ * tensor-scalar). Also covers the runtime-gated AVX2/AVX512 contiguous
+ * kernels: direct kernel parity against the scalar applies (sentinel + random
+ * values, odd sizes, bit-exact), end-to-end dispatch checks for the packed and
+ * unsigned paths, tensor-scalar splat kernels (plain and scalar-on-the-left)
+ * exercised directly and end to end, row-decomposition broadcast dispatch, and
+ * the per-nibble INT4x2 kernels.
+ * @version 0.6.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

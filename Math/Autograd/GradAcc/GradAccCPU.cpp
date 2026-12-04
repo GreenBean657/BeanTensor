@@ -2,8 +2,8 @@
  * @file GradAccCPU.cpp
  * @author GreenBean
  * @brief CPU backend for grad accumulation (g += d).
- * @version 0.2
- * @date 2026-10-25
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include <type_traits>
 
@@ -21,8 +21,10 @@ namespace BeanTensor::Tensors::detail {
         // --------------------------- grad_acc kernels ---------------------------
 
         /**
+         * @internal
          * Single-rounding add - bit-identical to the AVX kernels.
-         * @brief Scalar range grad accumulation (fp32/fp64).
+         * @endinternal
+         * @brief Scalar range grad accumulation (FP32/FP64).
          * @param w Accumulated gradient buffer, updated in place (w += d).
          * @param d Incoming gradient delta.
          * @param begin First element processed.
@@ -36,9 +38,11 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Half-dtype accumulation: widen to fp32, add, narrow RNE (unaccel
+         * @internal
+         * Half-dtype accumulation: widen to FP32, add, narrow RNE (unaccel
          * pathway) - same conversion-pathway semantics as the forward kernels.
-         * @brief Scalar range grad accumulation (fp16/bf16, fp32 compute).
+         * @endinternal
+         * @brief Scalar range grad accumulation (FP16/BF16, FP32 compute).
          * @param w Accumulated gradient buffer, updated in place.
          * @param d Incoming gradient delta.
          * @param begin First element processed.
@@ -52,8 +56,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Packed-dtype accumulation: per-lane widen/add/narrow, repack on store.
-         * @brief Scalar range grad accumulation (fp16x2/bf16x2, per-lane fp32 compute).
+         * @endinternal
+         * @brief Scalar range grad accumulation (FP16x2/BF16x2, per-lane FP32 compute).
          * @param w Accumulated gradient buffer, updated in place.
          * @param d Incoming gradient delta.
          * @param begin First element processed.
@@ -73,8 +79,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Integer accumulation: modular (wrap) add through the unsigned twin -
          * the same wrap contract as the integer sum/bias_add kernels.
+         * @endinternal
          * @brief Scalar range grad accumulation (all integer dtypes, wrap add).
          * @param w Accumulated gradient buffer, updated in place.
          * @param d Incoming gradient delta.
@@ -90,8 +98,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Int4x2 accumulation: per-nibble wrap add, repack on store.
-         * @brief Scalar range grad accumulation (int4x2, per-nibble wrap).
+         * @internal
+         * INT4x2 accumulation: per-nibble wrap add, repack on store.
+         * @endinternal
+         * @brief Scalar range grad accumulation (INT4x2, per-nibble wrap).
          * @param w Accumulated gradient buffer (one element = two nibbles), updated in place.
          * @param d Incoming gradient delta.
          * @param begin First storage element processed.
@@ -105,13 +115,16 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Fixed-arity function pointer type of a grad_acc range kernel (scalar or AVX).
+         * @endinternal
          * @brief Range kernel signature for grad accumulation: (w, d, begin, end).
          */
         template<typename T>
         using GradAccScalarFn = void(*)(T*, const T*, size_t, size_t);
 
         /**
+         * @internal
          * Local twin of autograd_shared::launch_elementwise with CCD-aware
          * scheduling: grad_acc writes the accumulated gradient buffer in place,
          * so the gate is the bytes written (numel * element size). When that
@@ -121,6 +134,7 @@ namespace BeanTensor::Tensors::detail {
          * chunk count still assumes all t_count threads — group workers simply
          * claim multiple chunks from the queue, so restricting the submit never
          * starves the decomposition.
+         * @endinternal
          * @brief Threaded grad-accumulation launcher with CCD-local routing.
          * @param worker Callable taking (begin, end); copied into each task.
          * @param numel Total element count to cover.
@@ -164,7 +178,7 @@ namespace BeanTensor::Tensors::detail {
     /**
      * In-place accumulation g += d over g.numel elements, honoring both tensors' offsets.
      * d must share g's dtype and shape (not checked). Integer dtypes wrap, halfs
-     * widen to fp32 and narrow RNE, fp32/fp64 add directly (AVX tiers bit-identical).
+     * widen to FP32 and narrow RNE, FP32/FP64 add directly.
      * Work is queued on the CPU pool and returns immediately; futures land on g and d.
      * @brief CPU gradient accumulation, g += d.
      * @param g Accumulated gradient, updated in place.
@@ -186,8 +200,10 @@ namespace BeanTensor::Tensors::detail {
                     ? Math::Autograd::grad_acc_f32_range_avx512
                     : Math::Autograd::grad_acc_avx2_available() ? Math::Autograd::grad_acc_f32_range_avx2 : grad_acc_range_scalar<float32_t>;
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value (the futures outlive this call): w, d_ptr and the dispatched kernel.
                  * Calls kernel(w, d_ptr, b, e), where w and d_ptr already include their tensors' offsets.
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, float32_t path (scalar or AVX kernel).
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -202,8 +218,10 @@ namespace BeanTensor::Tensors::detail {
                     ? Math::Autograd::grad_acc_f64_range_avx512
                     : Math::Autograd::grad_acc_avx2_available() ? Math::Autograd::grad_acc_f64_range_avx2 : grad_acc_range_scalar<float64_t>;
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value (the futures outlive this call): w, d_ptr and the dispatched kernel.
                  * Calls kernel(w, d_ptr, b, e), where w and d_ptr already include their tensors' offsets.
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, float64_t path (scalar or AVX kernel).
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -213,8 +231,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Float16: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (w, d_ptr, offsets already applied); no default capture.
-                 * Lanes widen to fp32, add, and narrow RNE. Calls the matching grad_acc range kernel on [b, e).
+                 * Lanes widen to FP32, add, and narrow RNE. Calls the matching grad_acc range kernel on [b, e).
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, the float16_t path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -224,8 +244,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::BFloat16: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (w, d_ptr, offsets already applied); no default capture.
-                 * Lanes widen to fp32, add, and narrow RNE. Calls the matching grad_acc range kernel on [b, e).
+                 * Lanes widen to FP32, add, and narrow RNE. Calls the matching grad_acc range kernel on [b, e).
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, the bfloat16_t path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -235,8 +257,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Float16x2: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (w, d_ptr, offsets already applied); no default capture.
                  * Each element holds two lanes; both are processed per element. Calls the matching grad_acc range kernel on [b, e).
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, the float16x2_t packed path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -246,8 +270,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::BFloat16x2: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (w, d_ptr, offsets already applied); no default capture.
                  * Each element holds two lanes; both are processed per element. Calls the matching grad_acc range kernel on [b, e).
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, the bfloat16x2_t packed path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -257,8 +283,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Int8: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (w, d_ptr, offsets already applied); no default capture.
                  * Integer arithmetic with the dtype's wrap/clamp semantics. Calls the matching grad_acc range kernel on [b, e).
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, the int8_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -268,8 +296,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::UInt8: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (w, d_ptr, offsets already applied); no default capture.
                  * Integer arithmetic with the dtype's wrap/clamp semantics. Calls the matching grad_acc range kernel on [b, e).
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, the uint8_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -279,8 +309,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Int16: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (w, d_ptr, offsets already applied); no default capture.
                  * Integer arithmetic with the dtype's wrap/clamp semantics. Calls the matching grad_acc range kernel on [b, e).
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, the int16_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -290,8 +322,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::UInt16: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (w, d_ptr, offsets already applied); no default capture.
                  * Integer arithmetic with the dtype's wrap/clamp semantics. Calls the matching grad_acc range kernel on [b, e).
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, the uint16_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -301,8 +335,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Int32: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (w, d_ptr, offsets already applied); no default capture.
                  * Integer arithmetic with the dtype's wrap/clamp semantics. Calls the matching grad_acc range kernel on [b, e).
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, the int32_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -312,8 +348,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::UInt32: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (w, d_ptr, offsets already applied); no default capture.
                  * Integer arithmetic with the dtype's wrap/clamp semantics. Calls the matching grad_acc range kernel on [b, e).
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, the uint32_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -323,8 +361,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Int64: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (w, d_ptr, offsets already applied); no default capture.
                  * Integer arithmetic with the dtype's wrap/clamp semantics. Calls the matching grad_acc range kernel on [b, e).
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, the int64_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -334,8 +374,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::UInt64: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (w, d_ptr, offsets already applied); no default capture.
                  * Integer arithmetic with the dtype's wrap/clamp semantics. Calls the matching grad_acc range kernel on [b, e).
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, the uint64_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -345,8 +387,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Int4x2: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (w, d_ptr, offsets already applied); no default capture.
                  * Each element holds two nibbles; both are processed per element. Calls the matching grad_acc range kernel on [b, e).
+                 * @endinternal
                  * @brief Worker for grad_acc_cpu, the int4x2_t path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.

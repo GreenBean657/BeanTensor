@@ -1,11 +1,13 @@
 /**
  * @file DTypeConversions.h
  * @author GreenBean
- * @brief AVX2 dtype conversion kernel declarations. Kernels gate non-temporal
- * stores on alignment plus a destination-size threshold, open with a scalar
- * alignment prologue, and submit cache-sized chunks to the current CCD group.
- * @version 0.2
- * @date 2026-10-24
+ * @brief AVX2 dtype conversion kernel declarations.
+ * @internal
+ * Kernels gate non-temporal stores on alignment plus a destination-size threshold, open
+ * with a scalar alignment prologue, and submit cache-sized chunks to the current CCD group.
+ * @endinternal
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 

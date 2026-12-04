@@ -2,8 +2,8 @@
  * @file DTypeConversions.h
  * @author GreenBean
  * @brief Scalar (native) dtype conversion helpers and bit-exact reference semantics.
- * @version 0.1
- * @date 2026-10-14
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -16,13 +16,12 @@
 namespace BeanTensor::Intrinsics::detail {
 
     /**
-     * Perform a bit_cast via a memcpy instruction. Requires size_of(to) == size_of(from).
      * @brief std::bit_cast via memcpy, for non-trivially-copyable types.
      * @note Mimics std::bit_cast, but uses memcpy to avoid the trivially-copyable requirement. This is necessary for HIP's __hip_bfloat16 and __hip_bfloat162 types, which have user-provided copy constructors and are therefore not trivially copyable.
-     * @tparam To Source type to cast to.
-     * @tparam From Target type to cast from.
+     * @tparam To Type to cast to.
+     * @tparam From Type to cast from.
      * @param from Value to cast from.
-     * @return Casted value of type To.
+     * @return Value bit-cast to To.
      */
     template<typename To, typename From>
     [[nodiscard]] To bit_cast_memcpy(const From& from) noexcept {
@@ -33,10 +32,12 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Store by bit copy instead of operator=: ROCm's GCC bf16 header declares a
-     * move constructor on __hip_bfloat162 but no copy-assignment, so C++ deletes
-     * every assignment form for it (clang branch is unaffected).
      * @brief Store a value into a destination via memcpy, bypassing operator=.
+     * @internal
+     * ROCm's GCC BF16 header declares a move constructor on __hip_bfloat162 but no
+     * copy-assignment, so C++ deletes every assignment form for it (clang branch is
+     * unaffected).
+     * @endinternal
      * @tparam To Destination (and source) type; any trivially-copyable-bits type.
      * @param dst Destination object to overwrite.
      * @param src Value whose bits are copied into dst.
@@ -47,9 +48,8 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Perform a BF16 to FP32 conversion without using hardware acceleration on a single value.
-     * @brief Software emulated BF16 > FP32
-     * @param val BF16 Value to convert.
+     * @brief Software emulated BF16 -> FP32.
+     * @param val BF16 value to convert.
      * @return FP32 value converted from the BF16 input.
      */
     [[nodiscard]] inline float32_t unaccel_bf16_to_fp32(const bfloat16_t& val) {
@@ -58,12 +58,11 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Perform a FP32 to BF16 conversion without using hardware acceleration on a single value.
-     * @note Does not throw on ConversionClampMethod due to hyperthreading divergence support. If you need to throw on a conversion event, TRACK THE FLAG ARGUMENT.
-     * @brief Software emulated FP32 > BF16
-     * @param val FP32 Value to convert.
-     * @param flag_met Reference to a boolean flag that will be set to true if a conversion error occurs.
-     * @param method Active ConversionClampMethod - How should conversion tolerance be handled?
+     * @brief Software emulated FP32 -> BF16.
+     * @note Conversion events are reported through flag_met, never thrown.
+     * @param val FP32 value to convert.
+     * @param flag_met Reference set to true if a conversion error the active method cares about occurs.
+     * @param method Active ConversionClampMethod.
      * @return BF16 value converted from the FP32 input.
      */
     [[nodiscard]] inline bfloat16_t unaccel_fp32_to_bf16_tracked(const float32_t val, bool& flag_met, const ConversionClampMethod method = ConversionClampMethod::PERMISSIVE) {
@@ -76,7 +75,7 @@ namespace BeanTensor::Intrinsics::detail {
             const bool exp_met = exponent_mask == 0x7F800000;
             exp_met
         ) {
-            //NaN && INF: NaN flags under any non-PERMISSIVE method, Inf under STRICT only.
+            //NaN && Inf: NaN flags under any non-PERMISSIVE method, Inf under STRICT only.
             if (mantissa_mask != 0) {
                 if (method != ConversionClampMethod::PERMISSIVE) flag_met = true;
             } else if (method == ConversionClampMethod::STRICT) {
@@ -84,7 +83,7 @@ namespace BeanTensor::Intrinsics::detail {
             }
             auto truncated = static_cast<std::uint16_t>(to_bits >> 16);
             if (mantissa_mask != 0) {
-                // NaN: set quiet bit so payload dosen't truncate to zero (inf yield), to match AVX.
+                // NaN: set quiet bit so payload doesn't truncate to zero (Inf yield), to match AVX.
                 truncated |= 0x0040;
             }
             return bit_cast_memcpy<bfloat16_t>(truncated);
@@ -103,10 +102,8 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Perform a FP32 to BF16 conversion without using hardware acceleration on a single value. Discards Conversion errors.
-     * @note Untracked FP32 > BF16. Mimics a tracked call but discards the flag.
-     * @brief Software emulated FP32 > BF16
-     * @param val FP32 Value to convert.
+     * @brief Software emulated FP32 -> BF16, discarding conversion events.
+     * @param val FP32 value to convert.
      * @return BF16 value converted from the FP32 input.
      */
     [[nodiscard]] inline bfloat16_t unaccel_fp32_to_bf16_untracked(const float32_t& val) {
@@ -115,13 +112,12 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Perform a FP16 to FP32 conversion without using hardware acceleration on a single value.
-     * @note Does not throw on ConversionClampMethod due to hyperthreading divergence support. If you need to throw on a conversion event, TRACK THE FLAG ARGUMENT.
-     * @brief Software emulated FP16 > FP32.
-     * @param val FP16 Value to convert.
-     * @param flag_met Reference to a boolean flag that will be set if a conversion error occurs.
-     * @param method The conversion clamp method to use.
-     * @return The converted FP32 value.
+     * @brief Software emulated FP16 -> FP32.
+     * @note Conversion events are reported through flag_met, never thrown.
+     * @param val FP16 value to convert.
+     * @param flag_met Reference set to true if a conversion error the active method cares about occurs.
+     * @param method Active ConversionClampMethod.
+     * @return FP32 value converted from the FP16 input.
      */
     [[nodiscard]] inline float32_t unaccel_fp16_to_fp32_tracked(const float16_t& val, bool& flag_met, const ConversionClampMethod method = ConversionClampMethod::PERMISSIVE) {
         const auto to_bits = bit_cast_memcpy<std::uint16_t>(val);
@@ -130,7 +126,7 @@ namespace BeanTensor::Intrinsics::detail {
         const uint16_t exponent_mask = to_bits & 0x7C00;
         const bool exp_met = exponent_mask == 0x7C00;
         if (mantissa_mask != 0 && exp_met) {
-            //NaN — set the fp32 quiet bit so the payload can never become zero.
+            //NaN — set the FP32 quiet bit so the payload can never become zero.
             converted |= 0x7F800000; // Move the Exponent.
             converted |= 0x00400000; // Quiet bit.
             converted |= static_cast<std::uint32_t>(mantissa_mask) << 13; // Move the Mantissa.
@@ -173,10 +169,8 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Perform a FP16 to FP32 conversion without using hardware acceleration on a single value. Discards Conversion errors.
-     * @note Untracked FP16 > FP32. Mimics a tracked call but discards the flag.
-     * @brief Software emulated FP16 > FP32
-     * @param val FP16 Value to convert.
+     * @brief Software emulated FP16 -> FP32, discarding conversion events.
+     * @param val FP16 value to convert.
      * @return FP32 value converted from the FP16 input.
      */
     [[nodiscard]] inline float32_t unaccel_fp16_to_fp32_untracked(const float16_t& val) {
@@ -185,12 +179,12 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Perform a FP32 to FP16 conversion without using hardware acceleration on a single value.
-     * @note Does not throw on ConversionClampMethod due to hyperthreading divergence support. If you need to throw on a conversion event, TRACK THE FLAG ARGUMENT.
-     * @param val FP32 Value to convert.
-     * @param flag_met Reference to a boolean flag that will be set if a conversion error occurs.
-     * @param method The conversion clamp method to use.
-     * @return The converted FP16 value.
+     * @brief Software emulated FP32 -> FP16.
+     * @note Conversion events are reported through flag_met, never thrown.
+     * @param val FP32 value to convert.
+     * @param flag_met Reference set to true if a conversion error the active method cares about occurs.
+     * @param method Active ConversionClampMethod.
+     * @return FP16 value converted from the FP32 input.
      */
     [[nodiscard]] inline float16_t unaccel_fp32_to_fp16_tracked(const float32_t& val, bool& flag_met, const ConversionClampMethod method = ConversionClampMethod::PERMISSIVE) {
         std::uint16_t converted = 0;
@@ -229,7 +223,7 @@ namespace BeanTensor::Intrinsics::detail {
             exp_field < 113
             ) {
             const uint32_t mant24 = (to_bits & 0x007FFFFF) | 0x00800000;
-            const uint32_t shift = 126 - exp_field; // distance to the fp16 subnormal LSB (2^-24)
+            const uint32_t shift = 126 - exp_field; // distance to the FP16 subnormal LSB (2^-24)
             uint32_t sub = 0;
             if (shift <= 25) {
                 const uint32_t halfway = 1u << (shift - 1);
@@ -252,10 +246,8 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Perform a FP32 to FP16 conversion without using hardware acceleration on a single value. Discards Conversion errors.
-     * @note Untracked FP32 > FP16. Mimics a tracked call but discards the flag.
-     * @brief Software emulated FP32 > FP16
-     * @param val FP32 Value to convert.
+     * @brief Software emulated FP32 -> FP16, discarding conversion events.
+     * @param val FP32 value to convert.
      * @return FP16 value converted from the FP32 input.
      */
     [[nodiscard]] inline float16_t unaccel_fp32_to_fp16_untracked(const float32_t& val) {

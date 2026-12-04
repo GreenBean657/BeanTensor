@@ -2,17 +2,19 @@
  * @file IndexingGCPU.cpp
  * @author GreenBean
  * @brief CPU backend for the indexing/view backward ops (index_select, gather,
- * cat, slice) and their node trampolines. index_select/gather scatter-add the
- * upstream gradient into a zeroed dx: each dx element is computed by one
- * worker scanning the index axis in ascending pick order, so duplicate-index
- * accumulation is deterministic and bit-identical across chunkings (and to the
- * GPU kernels, which use the same per-element ascending scan). cat extracts
- * each input's slab from dy; slice embeds dy's box into a zeroed dx at the
- * recorded ranges. cat/slice are pure byte movement (dtype-agnostic memcpy);
- * the scatter ops dispatch per dtype under the grad_acc accumulation contract
- * (IndexingGShared.h::acc_element).
- * @version 0.1
- * @date 2026-11-14
+ * cat, slice) and their node entry points.
+ * @internal
+ * index_select/gather scatter-add the upstream gradient into a zeroed dx: each
+ * dx element is computed by one worker scanning the index axis in ascending
+ * pick order, so duplicate-index accumulation is deterministic and
+ * bit-identical across chunkings (and to the GPU kernels, which use the same
+ * per-element ascending scan). cat extracts each input's slab from dy; slice
+ * embeds dy's box into a zeroed dx at the recorded ranges. cat/slice are pure
+ * byte movement (dtype-agnostic memcpy); the scatter ops dispatch per dtype
+ * under the grad_acc accumulation contract (IndexingGShared.h::acc_element).
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <array>
 #include <cstring>
@@ -30,8 +32,10 @@ namespace BeanTensor::Tensors::detail {
 
     namespace {
         /**
+         * @internal
          * One dx element's contribution: scan the picks ascending, accumulate
          * dy slabs whose index selects this element.
+         * @endinternal
          * @brief CPU index_select backward over the dx element range [begin, end).
          * @param dy Upstream gradient (contiguous), out shape.
          * @param idx Index elements, view offset already applied.
@@ -60,9 +64,11 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * One dx element's contribution: scan the index axis ascending over the
          * matching off-axis coordinates, accumulate dy elements whose index
          * equals this element's axis coordinate.
+         * @endinternal
          * @brief CPU gather backward over the dx element range [begin, end).
          * @param dy Upstream gradient (contiguous), index tensor's shape.
          * @param idx Index elements, view offset already applied.
@@ -122,8 +128,10 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
+     * @internal
      * The scatter is chunked over dx's flat elements; chunks write disjoint
      * elements, so the threaded result is bit-identical to the serial one.
+     * @endinternal
      * @brief CPU index_select backward (scatter-add of dy slabs).
      * @param dy Upstream gradient (contiguous), the forward output's shape.
      * @param idx Rank-1 index tensor used by the forward pass.
@@ -144,11 +152,12 @@ namespace BeanTensor::Tensors::detail {
         const auto numel = dx.numel;
         using DType = DataTypes::DType;
         /**
+         * @internal
          * Dispatches once on dtype, then chunks the dx element range across the
          * pool via autograd_shared::launch_elementwise (futures land on dy, idx
          * and dx).
+         * @endinternal
          * @brief dtype dispatch + threaded launch for index_select_g_cpu.
-         * @note Lambda subcall. Self-execution prohibited.
          */
         auto run = [&]<typename T>() {
             const auto* dyp = static_cast<const T*>(dy.data) + dy.offset;
@@ -205,11 +214,12 @@ namespace BeanTensor::Tensors::detail {
         const auto numel = dx.numel;
         using DType = DataTypes::DType;
         /**
+         * @internal
          * Dispatches once on dtype, then chunks the dx element range across the
          * pool via autograd_shared::launch_elementwise (futures land on dy, idx
          * and dx).
+         * @endinternal
          * @brief dtype dispatch + threaded launch for gather_g_cpu.
-         * @note Lambda subcall. Self-execution prohibited.
          */
         auto run = [&]<typename T>() {
             const auto* dyp = static_cast<const T*>(dy.data) + dy.offset;
@@ -239,8 +249,10 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
+     * @internal
      * Pure byte movement: each outer row of the input's slab is one memcpy out
      * of dy. Chunked over the outer rows; chunks write disjoint dx regions.
+     * @endinternal
      * @brief CPU cat backward (extract one input's slab from dy).
      * @param dy Upstream gradient (contiguous), the cat output's shape.
      * @param dx Fresh gradient of one input (contiguous), filled entirely.
@@ -267,10 +279,12 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
+     * @internal
      * Pure byte movement: dy's contiguous inner runs memcpy into the recorded
      * box of the zeroed dx. Both buffers are fresh and contiguous; the box
      * coordinates come from the metadata ranges, never from view pointers.
      * Chunked over dy's inner-run rows; chunks write disjoint dx regions.
+     * @endinternal
      * @brief CPU slice backward (embed dy's box into the zeroed dx).
      * @param dy Upstream gradient (contiguous), the slice view's shape.
      * @param dx Pre-zeroed gradient of the forward input (contiguous).
@@ -322,15 +336,17 @@ namespace BeanTensor::Tensors::detail {
         }, rows, dy, dx, dx);
     }
 
-    // --------------------------- node trampolines ---------------------------
+    // --------------------------- node entry points ---------------------------
 
     /**
+     * @internal
      * dx is built in grad_dtype with the forward input's shape, zeroed, filled
      * by the device backend from the saved index tensor, then accumulated into
      * the input's grad (which boundary-casts into a pinned leaf buffer's dtype
      * via the single rule in GradDType.h). output_grad already carries
      * grad_dtype.
-     * @brief Backward trampoline for index_select.
+     * @endinternal
+     * @brief Node entry point for index_select.
      * @param node Owning node (metadata + saved index tensor).
      * @param output_grad Gradient of the forward output, in grad_dtype.
      * @param inputs Input tensors of the forward op (just the source tensor).
@@ -372,7 +388,7 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * Same accumulation contract as index_select_g_node, elementwise.
-     * @brief Backward trampoline for gather.
+     * @brief Node entry point for gather.
      * @param node Owning node (metadata + saved index tensor).
      * @param output_grad Gradient of the forward output, in grad_dtype.
      * @param inputs Input tensors of the forward op (just the source tensor).
@@ -413,11 +429,13 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
+     * @internal
      * Walks the direct _inputs plus the metadata's overflow parents in list
      * order; each input that requires grad receives a fresh grad_dtype delta
      * holding its axis slab of dy. The running axis offset advances over every
      * input, grad or not.
-     * @brief Backward trampoline for cat.
+     * @endinternal
+     * @brief Node entry point for cat.
      * @param node Owning node (axis metadata + overflow parents).
      * @param output_grad Gradient of the forward output, in grad_dtype.
      * @param inputs The first BT_TENSOR_MAX_PARENTS forward inputs.
@@ -433,8 +451,10 @@ namespace BeanTensor::Tensors::detail {
         output_grad->sync();
         auto running = size_t{0};
         /**
+         * @internal
          * Extracts one input's slab and accumulates it; advances the running
          * axis offset over every input regardless of its requires_grad.
+         * @endinternal
          * @brief Per-input delivery for cat_g_node.
          * @param in One forward input tensor.
          */
@@ -470,11 +490,13 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
+     * @internal
      * dx is the zeroed, input-shaped grad_dtype tensor; the backend embeds
      * dy's box at the recorded ranges. Non-contiguous forward views need no
      * special casing: both gradient buffers are fresh and contiguous, and the
      * box coordinates come from the metadata.
-     * @brief Backward trampoline for slice (split reuses it per chunk).
+     * @endinternal
+     * @brief Node entry point for slice (split reuses it per chunk).
      * @param node Owning node (range metadata).
      * @param output_grad Gradient of the slice view, in grad_dtype.
      * @param inputs Input tensors of the forward op (just the source tensor).

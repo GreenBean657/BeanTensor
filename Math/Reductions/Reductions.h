@@ -1,9 +1,9 @@
 /**
  * @file Reductions.h
  * @author GreenBean
- * @brief Entry point for reduction ops: sum, mean, argmax, min, max.
- * @version 0.3
- * @date 2026-10-25
+ * @brief Entry point for the reduction ops: sum, mean, argmax, min, max.
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #pragma once
 

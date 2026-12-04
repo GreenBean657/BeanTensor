@@ -2,9 +2,9 @@
  * @file BiasAddGCPU.cpp
  * @author GreenBean
  * @brief CPU backend for bias_add backward (column sums of dy), plus the
- * bias_add backward trampoline (bias_add_g_node).
- * @version 0.4
- * @date 2026-10-26
+ * bias_add node entry point (bias_add_g_node).
+ * @version 0.4.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <future>
@@ -29,7 +29,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Per-column sums of dy over a row range, in the storage width.
-         * @brief Scalar column-sum partial (fp32/fp64).
+         * @brief Scalar column-sum partial (FP32/FP64).
          * @param partial Per-slot column accumulator, cols elements; added to, not zeroed.
          * @param dy Upstream gradient, row-major rows x cols.
          * @param cols Last-dimension size.
@@ -46,10 +46,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Half-dtype column sums: widen each element to fp32, accumulate in
-         * fp32; narrowed RNE once at store time.
-         * @brief Scalar column-sum partial (fp16/bf16, fp32 accumulate).
-         * @param partial Per-slot fp32 column accumulator, cols elements; added to, not zeroed.
+         * Half-dtype column sums: widen each element to FP32, accumulate in
+         * FP32; narrowed RNE once at store time.
+         * @brief Scalar column-sum partial (FP16/BF16, FP32 accumulate).
+         * @param partial Per-slot FP32 column accumulator, cols elements; added to, not zeroed.
          * @param dy Upstream gradient, row-major rows x cols.
          * @param cols Last-dimension size.
          * @param rbegin First row summed.
@@ -66,9 +66,9 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Packed-dtype column sums: each element's two lanes are consecutive
-         * columns of a 2*cols-wide fp32 partial.
-         * @brief Scalar column-sum partial (fp16x2/bf16x2, per-lane fp32 accumulate).
-         * @param partial Per-slot fp32 column accumulator, 2*cols elements; added to, not zeroed.
+         * columns of a 2*cols-wide FP32 partial.
+         * @brief Scalar column-sum partial (FP16x2/BF16x2, per-lane FP32 accumulate).
+         * @param partial Per-slot FP32 column accumulator, 2*cols elements; added to, not zeroed.
          * @param dy Upstream gradient, row-major rows x cols packed elements.
          * @param cols Last-dimension size in packed elements.
          * @param rbegin First row summed.
@@ -109,11 +109,11 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Int4x2 column sums: per-nibble int32 partials (2*cols wide); the
+         * INT4x2 column sums: per-nibble INT32 partials (2*cols wide); the
          * modular wrap lands at store time via pack_int4's low-4-bit mask,
          * equivalent to per-add wrap.
-         * @brief Scalar column-sum partial (int4x2, per-nibble).
-         * @param partial Per-slot int32 nibble accumulator, 2*cols elements; added to, not zeroed.
+         * @brief Scalar column-sum partial (INT4x2, per-nibble).
+         * @param partial Per-slot INT32 nibble accumulator, 2*cols elements; added to, not zeroed.
          * @param dy Upstream gradient, row-major rows x cols packed elements.
          * @param cols Last-dimension size in packed elements.
          * @param rbegin First row summed.
@@ -131,7 +131,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Merge the per-slot partials and narrow into dbias: floats in the
          * accumulator width (halfs RNE via the unaccel pathway), packed dtypes
-         * per lane, integers wrap, int4x2 wraps per nibble. Float merge order
+         * per lane, integers wrap, INT4x2 wraps per nibble. Float merge order
          * is chunking-defined - not guaranteed bit-identical across tiers.
          * @brief Merge column-sum partials into the bias gradient.
          * @param dbias Output bias gradient (overwritten); packed dtypes receive cols_eff / 2 elements.
@@ -180,10 +180,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Int4x2 store: merge int32 nibble partials and wrap-pack each pair.
-         * @brief Merge int4x2 column-sum partials into the bias gradient.
+         * INT4x2 store: merge INT32 nibble partials and wrap-pack each pair.
+         * @brief Merge INT4x2 column-sum partials into the bias gradient.
          * @param dbias Output bias gradient (overwritten), cols packed elements.
-         * @param partials Per-slot int32 nibble partials, slots x (2 * cols) row-major.
+         * @param partials Per-slot INT32 nibble partials, slots x (2 * cols) row-major.
          * @param slots Number of partial slots to merge.
          * @param cols Last-dimension size in packed elements.
          */
@@ -264,7 +264,7 @@ namespace BeanTensor::Tensors::detail {
     /**
      * dbias = per-column sum of dy over all leading rows (last dimension = cols).
      * Per-thread-slot partials are merged at the end, so float results depend on the
-     * chunking; halfs accumulate in fp32 and narrow RNE once, integers wrap. dbias is
+     * chunking; halfs accumulate in FP32 and narrow RNE once, integers wrap. dbias is
      * overwritten. A zero-width last dimension returns without touching dbias. Blocks
      * until the workers finish (drains on the caller thread).
      * @brief CPU bias_add backward, column-sum of dy.
@@ -326,7 +326,7 @@ namespace BeanTensor::Tensors::detail {
                 std::vector<float32_t> partials(slots * cols, 0.0f);
                 /**
                  * Runs on a pool worker (or inline, slot 0, for small inputs) over the row range [b, e). Captures by reference (partials and dy_ptr outlive it: the caller drains before returning).
-                 * Adds the column sums of those rows of dy into its own slot of partials (partials + slot * cols), so chunks never race; the partials are merged afterwards. Accumulates in fp32.
+                 * Adds the column sums of those rows of dy into its own slot of partials (partials + slot * cols), so chunks never race; the partials are merged afterwards. Accumulates in FP32.
                  * @brief Worker for bias_add_g_cpu, float16_t path.
                  * @param slot Index of the per-thread partial buffer this chunk accumulates into.
                  * @param b First row index of the range (inclusive).
@@ -341,7 +341,7 @@ namespace BeanTensor::Tensors::detail {
                 std::vector<float32_t> partials(slots * cols, 0.0f);
                 /**
                  * Runs on a pool worker (or inline, slot 0, for small inputs) over the row range [b, e). Captures by reference (partials and dy_ptr outlive it: the caller drains before returning).
-                 * Adds the column sums of those rows of dy into its own slot of partials (partials + slot * cols), so chunks never race; the partials are merged afterwards. Accumulates in fp32.
+                 * Adds the column sums of those rows of dy into its own slot of partials (partials + slot * cols), so chunks never race; the partials are merged afterwards. Accumulates in FP32.
                  * @brief Worker for bias_add_g_cpu, bfloat16_t path.
                  * @param slot Index of the per-thread partial buffer this chunk accumulates into.
                  * @param b First row index of the range (inclusive).
@@ -356,7 +356,7 @@ namespace BeanTensor::Tensors::detail {
                 std::vector<float32_t> partials(slots * 2 * cols, 0.0f);
                 /**
                  * Runs on a pool worker (or inline, slot 0, for small inputs) over the row range [b, e). Captures by reference (partials and dy_ptr outlive it: the caller drains before returning).
-                 * Adds the column sums of those rows of dy into its own slot of partials (partials + slot * 2 * cols), so chunks never race; the partials are merged afterwards. Each element carries two columns, so each slot holds 2 * cols fp32 sums.
+                 * Adds the column sums of those rows of dy into its own slot of partials (partials + slot * 2 * cols), so chunks never race; the partials are merged afterwards. Each element carries two columns, so each slot holds 2 * cols FP32 sums.
                  * @brief Worker for bias_add_g_cpu, float16x2_t packed path.
                  * @param slot Index of the per-thread partial buffer this chunk accumulates into.
                  * @param b First row index of the range (inclusive).
@@ -371,7 +371,7 @@ namespace BeanTensor::Tensors::detail {
                 std::vector<float32_t> partials(slots * 2 * cols, 0.0f);
                 /**
                  * Runs on a pool worker (or inline, slot 0, for small inputs) over the row range [b, e). Captures by reference (partials and dy_ptr outlive it: the caller drains before returning).
-                 * Adds the column sums of those rows of dy into its own slot of partials (partials + slot * 2 * cols), so chunks never race; the partials are merged afterwards. Each element carries two columns, so each slot holds 2 * cols fp32 sums.
+                 * Adds the column sums of those rows of dy into its own slot of partials (partials + slot * 2 * cols), so chunks never race; the partials are merged afterwards. Each element carries two columns, so each slot holds 2 * cols FP32 sums.
                  * @brief Worker for bias_add_g_cpu, bfloat16x2_t packed path.
                  * @param slot Index of the per-thread partial buffer this chunk accumulates into.
                  * @param b First row index of the range (inclusive).
@@ -386,7 +386,7 @@ namespace BeanTensor::Tensors::detail {
                 std::vector<int32_t> partials(slots * 2 * cols, 0);
                 /**
                  * Runs on a pool worker (or inline, slot 0, for small inputs) over the row range [b, e). Captures by reference (partials and dy_ptr outlive it: the caller drains before returning).
-                 * Adds the column sums of those rows of dy into its own slot of partials (partials + slot * 2 * cols), so chunks never race; the partials are merged afterwards. Each element carries two nibbles, so each slot holds 2 * cols int32 sums.
+                 * Adds the column sums of those rows of dy into its own slot of partials (partials + slot * 2 * cols), so chunks never race; the partials are merged afterwards. Each element carries two nibbles, so each slot holds 2 * cols INT32 sums.
                  * @brief Worker for bias_add_g_cpu, int4x2_t path.
                  * @param slot Index of the per-thread partial buffer this chunk accumulates into.
                  * @param b First row index of the range (inclusive).
@@ -440,7 +440,7 @@ namespace BeanTensor::Tensors::detail {
      * on dy's dtype and store in it) build the delta directly in the assigned dtype.
      * Each is computed only if its tensor requires grad, then handed to
      * accumulate_grad. Syncs the tensors it reads.
-     * @brief Backward trampoline for bias_add.
+     * @brief Node entry point for bias_add.
      * @param output_grad Gradient of this node's output tensor, in grad_dtype.
      * @param inputs Input tensors of the forward op.
      * @param n_inputs Number of entries in inputs.

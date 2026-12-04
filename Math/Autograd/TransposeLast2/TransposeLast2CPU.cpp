@@ -1,11 +1,13 @@
 /**
  * @file TransposeLast2CPU.cpp
  * @author GreenBean
- * @brief CPU backend for the last-two-dims transpose. Dtype-agnostic byte copy;
- * transpose is memory-bound, so it stays scalar (threading comes from the
- * elementwise launcher).
- * @version 0.2
- * @date 2026-10-25
+ * @brief CPU backend for the last-two-dims transpose.
+ * @internal
+ * Dtype-agnostic byte copy; transpose is memory-bound, so it stays scalar
+ * (threading comes from the elementwise launcher).
+ * @endinternal
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include <cstdint>
 #include <cstring>
@@ -19,6 +21,7 @@ namespace BeanTensor::Tensors::detail {
 
     namespace {
         /**
+         * @internal
          * Local twin of autograd_shared::launch_elementwise with CCD-aware
          * scheduling: the transpose writes the destination buffer, so the gate
          * is the bytes written (numel * element size). When that fits one
@@ -28,6 +31,7 @@ namespace BeanTensor::Tensors::detail {
          * chunk count still assumes all t_count threads — group workers simply
          * claim multiple chunks from the queue, so restricting the submit never
          * starves the decomposition.
+         * @endinternal
          * @brief Threaded transpose launcher with CCD-local routing.
          * @param worker Callable taking (begin, end); copied into each task.
          * @param numel Total element count to cover.
@@ -92,8 +96,10 @@ namespace BeanTensor::Tensors::detail {
         const auto* in = static_cast<const uint8_t*>(t.data) + t.offset * eb;
         auto* outp = static_cast<uint8_t*>(out.data) + out.offset * eb;
         /**
+         * @internal
          * Runs on a pool worker (or inline for small inputs) over the element range [b, e) of the source. Captures by value (the futures outlive this call): in, outp, slab, rows, cols, eb.
          * Each source element idx is decomposed into (batch, i, j) and its eb bytes are copied to the transposed position (batch * slab + j * rows + i).
+         * @endinternal
          * @brief Worker for transpose_last2_cpu.
          * @param b First element index of the range (inclusive).
          * @param e One past the last element index of the range.

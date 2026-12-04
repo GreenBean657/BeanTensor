@@ -2,10 +2,8 @@
  * @file BiasAddCPU.cpp
  * @author GreenBean
  * @brief CPU backend for bias_add.
- * Hosts the Tensor::bias_add method definition (mirrors how Tensor::matmul
- * lives in MatmulCPU.cpp).
- * @version 0.2
- * @date 2026-10-25
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include <future>
 #include <type_traits>
@@ -26,7 +24,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Single-rounding add, bit-identical to the AVX kernels.
-         * @brief Scalar range bias_add (fp32/fp64).
+         * @brief Scalar range bias_add (FP32/FP64).
          * @param out Output buffer.
          * @param in Input buffer.
          * @param bias Bias vector, cols elements.
@@ -42,9 +40,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Widen to fp32, add, narrow RNE (unaccel pathway).
+         * Widen to FP32, add, narrow RNE (unaccel pathway).
          * Same conversion-pathway semantics as the other half kernels.
-         * @brief Scalar range bias_add (fp16/bf16, fp32 compute).
+         * @brief Scalar range bias_add (FP16/BF16, FP32 compute).
          * @param out Output buffer.
          * @param in Input buffer.
          * @param bias Bias vector, cols elements.
@@ -61,7 +59,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Per-lane widen/add/narrow, repack on store.
-         * @brief Scalar range bias_add (fp16x2/bf16x2, per-lane fp32 compute).
+         * @brief Scalar range bias_add (FP16x2/BF16x2, per-lane FP32 compute).
          * @param out Output buffer.
          * @param in Input buffer.
          * @param bias Bias vector, cols elements.
@@ -103,7 +101,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Per-nibble wrap add, repack on store.
-         * @brief Scalar range bias_add (int4x2, per-nibble wrap).
+         * @brief Scalar range bias_add (INT4x2, per-nibble wrap).
          * @param out Output buffer.
          * @param in Input buffer.
          * @param bias Bias vector, cols elements.
@@ -127,7 +125,7 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * Float32/Float64 pick AVX512, then AVX2, then the scalar kernel. Every other dtype uses its scalar kernel.
-     * Work is chunked across the CPU thread pool and the futures land on all three tensors.
+     * Work is chunked across the CPU thread pool, and the futures land on all three tensors.
      * @brief CPU bias_add: out[i] = t[i] + bias[i % cols].
      * @param t Input tensor, CPU resident, contiguous.
      * @param bias Rank-1 bias tensor matching the last dimension of t.
@@ -150,7 +148,7 @@ namespace BeanTensor::Tensors::detail {
                     : Math::LinearAlgebra::bias_add_avx2_available() ? Math::LinearAlgebra::bias_add_f32_range_avx2 : bias_add_range_scalar<float32_t>;
                 /**
                  * Forwards the captured bias_add pointers to the range kernel.
-                 * @brief Elementwise bias_add range worker (fp32/fp64 SIMD or scalar).
+                 * @brief Elementwise bias_add range worker (FP32/FP64 SIMD or scalar).
                  * @param b First element computed.
                  * @param e One past the last element computed.
                  * @note Lambda subcall. Self-execution prohibited.
@@ -167,7 +165,7 @@ namespace BeanTensor::Tensors::detail {
                     : Math::LinearAlgebra::bias_add_avx2_available() ? Math::LinearAlgebra::bias_add_f64_range_avx2 : bias_add_range_scalar<float64_t>;
                 /**
                  * Forwards the captured bias_add pointers to the range kernel.
-                 * @brief Elementwise bias_add range worker (fp32/fp64 SIMD or scalar).
+                 * @brief Elementwise bias_add range worker (FP32/FP64 SIMD or scalar).
                  * @param b First element computed.
                  * @param e One past the last element computed.
                  * @note Lambda subcall. Self-execution prohibited.
@@ -310,7 +308,7 @@ namespace BeanTensor::Tensors::detail {
             case DType::Int4x2: {
                 /**
                  * Forwards the captured bias_add pointers to the range kernel.
-                 * @brief Elementwise bias_add range worker for int4x2.
+                 * @brief Elementwise bias_add range worker for INT4x2.
                  * @param b First element computed.
                  * @param e One past the last element computed.
                  * @note Lambda subcall. Self-execution prohibited.

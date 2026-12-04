@@ -1,9 +1,9 @@
 /**
  * @file AvgPool2d.hpp
  * @author GreenBean
- * @brief CPU only build fall back for AvgPool2d forward/backward GPU backends.
- * @version 0.1
- * @date 2026-11-10
+ * @brief CPU-only build fallback for AvgPool2d.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

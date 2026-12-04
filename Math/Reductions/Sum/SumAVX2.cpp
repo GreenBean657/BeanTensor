@@ -1,11 +1,9 @@
 /**
  * @file SumAVX2.cpp
  * @author GreenBean
- * @brief AVX2+FMA kernels for sum (fp32/fp64).
- * Compiled with -mavx2 -mfma -mf16c; execution is gated at runtime via
- * sum_avx2_available().
- * @version 0.1
- * @date 2026-10-20
+ * @brief AVX2+FMA kernels for Sum (FP32/FP64).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <immintrin.h>
@@ -16,9 +14,8 @@
 namespace BeanTensor::Math::Reductions {
 
     /**
-     * Cached runtime variable - Gates AVX2+FMA sum kernels on CPU support.
-     * @brief AVX2 && FMA verification, for sum kernels.
-     * @return T/F - AVX2 && FMA is supported by the CPU.
+     * @brief AVX2 && FMA verification for the sum kernels.
+     * @return True when the CPU supports AVX2 and FMA.
      */
     bool sum_avx2_available() {
         const auto& f = IncludedCPUFeatures();
@@ -26,8 +23,10 @@ namespace BeanTensor::Math::Reductions {
     }
 
     /**
+     * @internal
      * Four independent 8-lane accumulators hide add latency, then collapse to one vector.
      * Horizontal reduce via 128-bit halves; remainder lanes are added scalar.
+     * @endinternal
      * @note Order differs from the scalar path, so the result is not bit-identical.
      * @brief AVX2 tree-reduction sum over a range (FP32).
      * @param data Input elements.
@@ -65,8 +64,10 @@ namespace BeanTensor::Math::Reductions {
     }
 
     /**
+     * @internal
      * Four independent 4-lane accumulators hide add latency, then collapse to one vector.
      * Horizontal reduce via 128-bit halves; remainder lanes are added scalar.
+     * @endinternal
      * @note Order differs from the scalar path, so the result is not bit-identical.
      * @brief AVX2 tree-reduction sum over a range (FP64).
      * @param data Input elements.

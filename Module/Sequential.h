@@ -3,8 +3,8 @@
  * @author GreenBean
  * @brief Ordered container module: an append/insert/replace/remove registry
  * of named child modules whose forward chains outputs through in order.
- * @version 0.4
- * @date 2026-11-05
+ * @version 0.4.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -39,7 +39,7 @@ namespace BeanTensor::Modules {
         /**
          * Builds a Sequential from a list of layers, in order. Registry
          * names auto-number ("0", "1", ...) exactly like Sequential::append
-         * with an empty name. The C++-ergonomic way to write a model.
+         * with an empty name.
          * @brief Construct a Sequential from a layer list.
          * @param layers The layers, in forward order (moved in).
          * @return The assembled container.

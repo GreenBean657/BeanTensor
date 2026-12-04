@@ -1,9 +1,9 @@
 /**
  * @file BatchNorm.h
  * @author GreenBean
- * @brief Entry point for batch normalization (cpu vs gpu).
- * @version 0.1
- * @date 2026-10-30
+ * @brief Entry point for batch normalization (CPU vs GPU).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -14,11 +14,11 @@ namespace BeanTensor::Tensors {
     namespace detail {
 
         /**
-         * CPU batch normalization forward. Train mode: per-channel biased
-         * batch statistics, pinned normalization arithmetic, and the pinned
-         * three-step running-stat blend, chained onto the running buffers'
-         * own task queues. Eval mode: normalizes with the running buffers and
-         * leaves them untouched.
+         * Train mode: per-channel biased batch statistics, pinned
+         * normalization arithmetic, and the pinned three-step running-stat
+         * blend, chained onto the running buffers' own task queues. Eval
+         * mode: normalizes with the running buffers and leaves them
+         * untouched.
          * @brief CPU batch normalization forward.
          */
         void batch_norm_cpu(const Tensor&, const Tensor&, const Tensor&, const Tensor&,

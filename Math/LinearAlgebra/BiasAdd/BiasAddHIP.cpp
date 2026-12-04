@@ -2,12 +2,8 @@
  * @file BiasAddHIP.cpp
  * @author GreenBean
  * @brief HIP/ROCm backend for bias_add.
- * Divergent twin of Math/LinearAlgebra/BiasAdd/BiasAddCUDA.cu — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing,
- * same NaN propagation, same wrap integer adds.
- * @version 0.1
- * @date 2026-10-20
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -29,10 +25,10 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Elementwise bias add: out[i] = in[i] + bias[i % cols]. Float kinds
-         * compute in their storage width's natural accumulator (fp32 for
-         * fp16/bf16/fp32, fp64 for fp64) and narrow RNE on store, exactly
+         * compute in their storage width's natural accumulator (FP32 for
+         * FP16/BF16/FP32, FP64 for FP64) and narrow RNE on store, exactly
          * matching the CPU kernels. Integers add modularly (wrap) through the
-         * unsigned twin; int4x2 wraps per nibble.
+         * unsigned twin; INT4x2 wraps per nibble.
          * @brief Elementwise bias_add kernel (all dtypes).
          * @param in Input tensor data, numel elements.
          * @param bias Bias vector, cols elements.

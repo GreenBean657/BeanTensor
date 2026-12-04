@@ -2,17 +2,19 @@
  * @file metrics_tests.cpp
  * @author GreenBean
  * @brief Classification-metrics and KernelTune invariance tests - framework-free
- * assertion suite. Covers row-wise argmax(axis) (per-slice int64 indices,
- * tie-breaking, NaN-wins), elementwise equal masks across dtypes (IEEE ==
- * semantics: NaN never equal, -0.0 equals 0.0), mask-to-float casts, the
- * end-to-end accuracy pipeline argmax -> equal -> cast -> mean, full-tensor
- * min/max value reductions (planted extremes, ties, NaN propagation, per-lane
- * packed rules, bit-identity across backends), and KernelTune reduction block-size
- * invariance (min/max bit-identical, int sum bit-identical, float sum
- * order-dependent so only near-equal) on CPU and on the GPU (CUDA/HIP) paths
- * when a backend and device exist.
- * @version 0.3
- * @date 2026-10-25
+ * assertion suite.
+ *
+ * Covers row-wise argmax(axis) (per-slice INT64 indices, tie-breaking,
+ * NaN-wins), elementwise equal masks across dtypes (IEEE == semantics: NaN
+ * never equal, -0.0 equals 0.0), mask-to-float casts, the end-to-end accuracy
+ * pipeline argmax -> equal -> cast -> mean, full-tensor min/max value
+ * reductions (planted extremes, ties, NaN propagation, per-lane packed rules,
+ * bit-identity across backends), and KernelTune reduction block-size
+ * invariance (min/max bit-identical, integer sum bit-identical, floating-point
+ * sum order-dependent so only near-equal) on CPU and on the GPU (CUDA/HIP)
+ * paths when a backend and device exist.
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

@@ -1,9 +1,9 @@
 /**
  * @file GradAcc.h
  * @author GreenBean
- * @brief Entry point for grad accumulation (cpu vs gpu): g += d in place.
- * @version 0.1
- * @date 2026-10-20
+ * @brief Entry point for grad accumulation (CPU vs GPU): g += d in place.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

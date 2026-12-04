@@ -2,9 +2,9 @@
  * @file ReluGCPU.cpp
  * @author GreenBean
  * @brief CPU backend for relu backward (relu_g), plus the relu backward
- * trampoline (relu_g_node).
- * @version 0.3
- * @date 2026-10-25
+ * callback (relu_g_node).
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include <type_traits>
 #include <vector>
@@ -24,10 +24,12 @@ namespace BeanTensor::Tensors::detail {
         // --------------------------- relu_g kernels ---------------------------
 
         /**
+         * @internal
          * dx[i] = x[i] > 0 ? dy[i] : 0 - a select, not a multiply: NaN in x
          * fails the comparison and zeroes the lane; NaN in a selected dy lane
          * propagates. Bit-identical to the AVX mask/blend kernels.
-         * @brief Scalar range relu backward (fp32/fp64).
+         * @endinternal
+         * @brief Scalar range relu backward (FP32/FP64).
          * @param dx Output gradient buffer (written, not accumulated).
          * @param x Forward input of the relu.
          * @param dy Upstream gradient.
@@ -42,9 +44,11 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Half-dtype relu backward: the comparison widens x to fp32 (NaN fails
+         * @internal
+         * Half-dtype relu backward: the comparison widens x to FP32 (NaN fails
          * it); the selected lane is stored as-is - no arithmetic, no rounding.
-         * @brief Scalar range relu backward (fp16/bf16).
+         * @endinternal
+         * @brief Scalar range relu backward (FP16/BF16).
          * @param dx Output gradient buffer (written, not accumulated).
          * @param x Forward input of the relu.
          * @param dy Upstream gradient.
@@ -59,8 +63,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Packed-dtype relu backward: per-lane widened compare, per-lane select.
-         * @brief Scalar range relu backward (fp16x2/bf16x2).
+         * @endinternal
+         * @brief Scalar range relu backward (FP16x2/BF16x2).
          * @param dx Output gradient buffer (written, not accumulated).
          * @param x Forward input of the relu.
          * @param dy Upstream gradient.
@@ -82,8 +88,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Integer relu backward: signed dtypes select on x > 0; unsigned dtypes
          * copy dy through (matches forward relu's unsigned passthrough).
+         * @endinternal
          * @brief Scalar range relu backward (all integer dtypes).
          * @param dx Output gradient buffer (written, not accumulated).
          * @param x Forward input of the relu.
@@ -103,8 +111,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Int4x2 relu backward: per-nibble select on x > 0, repack on store.
-         * @brief Scalar range relu backward (int4x2, per-nibble).
+         * @internal
+         * INT4x2 relu backward: per-nibble select on x > 0, repack on store.
+         * @endinternal
+         * @brief Scalar range relu backward (INT4x2, per-nibble).
          * @param dx Output gradient buffer (written, not accumulated).
          * @param x Forward input of the relu.
          * @param dy Upstream gradient.
@@ -120,13 +130,16 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Fixed-arity function pointer type of a relu_g range kernel (scalar or AVX).
+         * @endinternal
          * @brief Range kernel signature for relu backward: (dx, x, dy, begin, end).
          */
         template<typename T>
         using ReluGScalarFn = void(*)(T*, const T*, const T*, size_t, size_t);
 
         /**
+         * @internal
          * Local twin of autograd_shared::launch_elementwise with CCD-aware
          * scheduling: relu_g writes the output gradient buffer, so the gate is
          * the bytes written (numel * element size). When that fits one CCD's
@@ -136,6 +149,7 @@ namespace BeanTensor::Tensors::detail {
          * count still assumes all t_count threads — group workers simply claim
          * multiple chunks from the queue, so restricting the submit never
          * starves the decomposition.
+         * @endinternal
          * @brief Threaded relu-backward launcher with CCD-local routing.
          * @param worker Callable taking (begin, end); copied into each task.
          * @param numel Total element count to cover.
@@ -202,8 +216,10 @@ namespace BeanTensor::Tensors::detail {
                     ? Math::Autograd::relu_g_f32_range_avx512
                     : Math::Autograd::relu_g_avx2_available() ? Math::Autograd::relu_g_f32_range_avx2 : relu_g_range_scalar<float32_t>;
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value (the futures outlive this call): dx_ptr, x_ptr, dy_ptr and the dispatched kernel.
                  * Calls kernel(dx_ptr, x_ptr, dy_ptr, b, e), where the pointers already include their tensors' offsets.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, float32_t path (scalar or AVX kernel).
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -219,8 +235,10 @@ namespace BeanTensor::Tensors::detail {
                     ? Math::Autograd::relu_g_f64_range_avx512
                     : Math::Autograd::relu_g_avx2_available() ? Math::Autograd::relu_g_f64_range_avx2 : relu_g_range_scalar<float64_t>;
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value (the futures outlive this call): dx_ptr, x_ptr, dy_ptr and the dispatched kernel.
                  * Calls kernel(dx_ptr, x_ptr, dy_ptr, b, e), where the pointers already include their tensors' offsets.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, float64_t path (scalar or AVX kernel).
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -230,8 +248,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Float16: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (dx_ptr, x_ptr, dy_ptr, offsets already applied); no default capture.
-                 * Writes dx = x > 0 ? dy : 0 on [b, e). Lanes widen to fp32, select by x > 0, and narrow RNE.
+                 * Writes dx = x > 0 ? dy : 0 on [b, e). Lanes widen to FP32, select by x > 0, and narrow RNE.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, the float16_t path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -241,8 +261,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::BFloat16: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (dx_ptr, x_ptr, dy_ptr, offsets already applied); no default capture.
-                 * Writes dx = x > 0 ? dy : 0 on [b, e). Lanes widen to fp32, select by x > 0, and narrow RNE.
+                 * Writes dx = x > 0 ? dy : 0 on [b, e). Lanes widen to FP32, select by x > 0, and narrow RNE.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, the bfloat16_t path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -252,8 +274,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Float16x2: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (dx_ptr, x_ptr, dy_ptr, offsets already applied); no default capture.
                  * Writes dx = x > 0 ? dy : 0 on [b, e). Each element holds two lanes; both are processed per element.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, the float16x2_t packed path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -263,8 +287,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::BFloat16x2: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (dx_ptr, x_ptr, dy_ptr, offsets already applied); no default capture.
                  * Writes dx = x > 0 ? dy : 0 on [b, e). Each element holds two lanes; both are processed per element.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, the bfloat16x2_t packed path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -274,8 +300,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Int8: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (dx_ptr, x_ptr, dy_ptr, offsets already applied); no default capture.
                  * Writes dx = x > 0 ? dy : 0 on [b, e). Integer arithmetic with the dtype's wrap/clamp semantics.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, the int8_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -285,8 +313,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::UInt8: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (dx_ptr, x_ptr, dy_ptr, offsets already applied); no default capture.
                  * Writes dx = x > 0 ? dy : 0 on [b, e). Integer arithmetic with the dtype's wrap/clamp semantics.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, the uint8_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -296,8 +326,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Int16: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (dx_ptr, x_ptr, dy_ptr, offsets already applied); no default capture.
                  * Writes dx = x > 0 ? dy : 0 on [b, e). Integer arithmetic with the dtype's wrap/clamp semantics.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, the int16_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -307,8 +339,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::UInt16: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (dx_ptr, x_ptr, dy_ptr, offsets already applied); no default capture.
                  * Writes dx = x > 0 ? dy : 0 on [b, e). Integer arithmetic with the dtype's wrap/clamp semantics.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, the uint16_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -318,8 +352,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Int32: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (dx_ptr, x_ptr, dy_ptr, offsets already applied); no default capture.
                  * Writes dx = x > 0 ? dy : 0 on [b, e). Integer arithmetic with the dtype's wrap/clamp semantics.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, the int32_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -329,8 +365,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::UInt32: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (dx_ptr, x_ptr, dy_ptr, offsets already applied); no default capture.
                  * Writes dx = x > 0 ? dy : 0 on [b, e). Integer arithmetic with the dtype's wrap/clamp semantics.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, the uint32_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -340,8 +378,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Int64: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (dx_ptr, x_ptr, dy_ptr, offsets already applied); no default capture.
                  * Writes dx = x > 0 ? dy : 0 on [b, e). Integer arithmetic with the dtype's wrap/clamp semantics.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, the int64_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -351,8 +391,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::UInt64: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (dx_ptr, x_ptr, dy_ptr, offsets already applied); no default capture.
                  * Writes dx = x > 0 ? dy : 0 on [b, e). Integer arithmetic with the dtype's wrap/clamp semantics.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, the uint64_t integer path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -362,8 +404,10 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Int4x2: {
                 /**
+                 * @internal
                  * Runs on a pool worker (or inline for small inputs) over the element range [b, e). Captures by value via init-captures (dx_ptr, x_ptr, dy_ptr, offsets already applied); no default capture.
                  * Writes dx = x > 0 ? dy : 0 on [b, e). Each element holds two nibbles; both are processed per element.
+                 * @endinternal
                  * @brief Worker for relu_g_cpu, the int4x2_t path.
                  * @param b First element index of the range (inclusive).
                  * @param e One past the last element index of the range.
@@ -378,6 +422,7 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
+     * @internal
      * Skips work when x does not require grad; otherwise computes dx into a fresh
      * grad_dtype tensor and hands it to x.accumulate_grad. output_grad already
      * carries grad_dtype; relu_g requires dy/x/dx in one dtype, so x is
@@ -386,7 +431,8 @@ namespace BeanTensor::Tensors::detail {
      * values (sign-exact for float<->float; integer grad dtypes see the
      * truncated/clamped x, inherent to requesting an integer gradient chain).
      * Syncs output_grad and x first.
-     * @brief Backward trampoline for relu.
+     * @endinternal
+     * @brief Node entry point for relu.
      * @param output_grad Gradient of this node's output tensor, in grad_dtype.
      * @param inputs Input tensors of the forward op.
      * @param n_inputs Number of entries in inputs.
@@ -405,8 +451,10 @@ namespace BeanTensor::Tensors::detail {
         x.sync();
         auto dx = Tensor(std::vector(x.shape, x.shape + x.ndim), grad_dtype, x.device, false);
         /**
+         * @internal
          * Captures output_grad, dx and x by reference (all outlive the call).
          * Dispatches relu_g on x's device with dy = *output_grad, x = x_op, dx = dx.
+         * @endinternal
          * @brief Device dispatch for relu_g_node with the (possibly converted) operand.
          * @param x_op Forward input in grad_dtype.
          */

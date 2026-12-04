@@ -2,9 +2,9 @@
  * @file DropoutShared.h
  * @brief CPU-side helpers shared by the dropout mask implementation: float-kind
  * probe and the scalar threshold-scale kernels built from existing lane
- * primitives (widen/narrow/pack). No new intrinsics are introduced.
- * @version 0.1
- * @date 2026-10-28
+ * primitives (widen/narrow/pack).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -51,7 +51,7 @@ namespace BeanTensor::Tensors::detail::dropout_shared {
     }
 
     /**
-     * @brief Half-kind threshold-scale in widened fp32, then narrow RNE.
+     * @brief Half-kind threshold-scale in widened FP32, then narrow RNE.
      */
     template<typename H>
     [[nodiscard]] H mask_scalar_half(const H rand, const float64_t p, const float64_t scale) {

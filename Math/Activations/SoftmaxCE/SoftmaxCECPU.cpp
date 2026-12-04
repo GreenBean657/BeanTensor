@@ -4,8 +4,8 @@
  * @brief CPU backend for softmax_ce.
  * Hosts the Tensor::softmax_ce method definition (mirrors how Tensor::matmul
  * lives in MatmulCPU.cpp).
- * @version 0.1.3
- * @date 2026-10-25
+ * @version 0.1.4
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>
@@ -33,11 +33,11 @@ namespace BeanTensor::Tensors::detail {
         // --------------------------- softmax_ce kernels ---------------------------
 
         /**
-         * Covers fp32/fp16/bf16/packed x2 rows. Packed dtypes unpack each element's lanes as consecutive classes.
-         * @brief Widen class j of a row to fp32.
+         * Covers FP32/FP16/BF16/packed x2 rows. Packed dtypes unpack each element's lanes as consecutive classes.
+         * @brief Widen class j of a row to FP32.
          * @param row First element of the logits row.
          * @param j Effective class index within the row.
-         * @return Class j widened to fp32.
+         * @return Class j widened to FP32.
          */
         template<typename T>
         [[nodiscard]] float32_t widen_class_f32(const T* row, const size_t j) {
@@ -53,11 +53,11 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Covers fp64/integer/int4x2 rows. Int4x2 unpacks each element's nibbles as consecutive classes.
-         * @brief Widen class j of a row to fp64.
+         * Covers FP64/integer/INT4x2 rows. INT4x2 unpacks each element's nibbles as consecutive classes.
+         * @brief Widen class j of a row to FP64.
          * @param row First element of the logits row.
          * @param j Effective class index within the row.
-         * @return Class j widened to fp64.
+         * @return Class j widened to FP64.
          */
         template<typename T>
         [[nodiscard]] float64_t widen_class_f64(const T* row, const size_t j) {
@@ -72,18 +72,18 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Numerically stable: loss = m + log(sum(exp(x - m))) - x_target, computed in the dtype's
-         * accumulator width (fp32 for fp32/fp16/bf16/packed, fp64 for fp64/integers).
+         * accumulator width (FP32 for FP32/FP16/BF16/packed, FP64 for FP64/integers).
          * A NaN logit makes the row's loss NaN (max ignores NaN, exp(NaN - m) poisons the sum).
          * @brief Scalar row softmax cross-entropy.
          * @param row First element of the logits row.
          * @param cols Effective class count of the row.
          * @param target Class index of the row's target, already bounds-checked.
-         * @return The row loss, widened to fp64.
+         * @return The row loss, widened to FP64.
          */
         template<typename T, typename Acc>
         [[nodiscard]] float64_t softmax_ce_row(const T* row, const size_t cols, const size_t target) {
             /**
-             * Selects the fp32 or fp64 class widening to match the accumulator width.
+             * Selects the FP32 or FP64 class widening to match the accumulator width.
              * @brief Widen class j of the captured row to Acc.
              * @param j Effective class index within the row.
              * @return Class j widened to Acc.
@@ -114,7 +114,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Int4x2 targets use the low nibble (matches the packed->unpacked first-lane conversion contract).
+         * INT4x2 targets use the low nibble (matches the packed -> unpacked first-lane conversion contract).
          * Throws ErrorHandling::IndexOutOfRange for a negative index or one at or past cols.
          * @brief Read target class index r, bounds-checked against the effective class count.
          * @param targets Target class indices, one per row.
@@ -214,7 +214,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Row losses accumulate into partials[slot] in fp64. Not a friend of Tensor: the target
+         * Row losses accumulate into partials[slot] in FP64. Not a friend of Tensor: the target
          * dtype/base pointer/offset arrive precomputed.
          * @brief Threaded softmax_ce partial over a row range.
          * @param logits Row-major logits, already offset to the first element.
@@ -226,7 +226,7 @@ namespace BeanTensor::Tensors::detail {
          * @param slot Index of this chunk's entry in partials.
          * @param begin First row computed.
          * @param end One past the last row computed.
-         * @param partials Per-chunk fp64 loss sums; only partials[slot] is written.
+         * @param partials Per-chunk FP64 loss sums; only partials[slot] is written.
          */
         template<typename T, typename Acc>
         void softmax_ce_rows(const T* logits, const DataTypes::DType tgt_dtype, const void* tgt_data, const size_t tgt_offset,
@@ -263,13 +263,13 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Floats narrow RNE (halfs via the unaccel pathway). Packed dtypes duplicate into both lanes
-         * (matches the unpacked->packed conversion contract). Integers clamp to the dtype range and
+         * (matches the unpacked -> packed conversion contract). Integers clamp to the dtype range and
          * truncate; a NaN loss stores 0 (there is no integer NaN to store).
          * Not a friend of Tensor: the output dtype and base pointer arrive precomputed.
          * @brief Store the narrowed softmax_ce mean loss.
          * @param out_dtype Dtype of the output element.
          * @param out_data Base pointer of the output element.
-         * @param mean Mean loss in fp64.
+         * @param mean Mean loss in FP64.
          */
         void store_mean(const DataTypes::DType out_dtype, void* const out_data, const float64_t mean) {
             using DType = DataTypes::DType;
@@ -341,7 +341,7 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * Rows are chunked across the pool into fp64 partial sums, drained on the caller thread, then
+     * Rows are chunked across the pool into FP64 partial sums, drained on the caller thread, then
      * averaged and narrowed into out. Throws ErrorHandling::IndexOutOfRange for a bad target.
      * @brief CPU softmax cross-entropy: mean over rows of logsumexp(row) - row[target].
      * @param t Rank-2 logits tensor (rows x classes), CPU resident, contiguous.

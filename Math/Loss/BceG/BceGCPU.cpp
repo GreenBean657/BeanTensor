@@ -2,9 +2,9 @@
  * @file BceGCPU.cpp
  * @author GreenBean
  * @brief CPU backend for bce backward (probability form), plus the bce_g
- * backward trampoline.
- * @version 0.1
- * @date 2026-11-10
+ * node entry point.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>

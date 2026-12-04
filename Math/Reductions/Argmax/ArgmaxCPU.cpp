@@ -1,10 +1,12 @@
 /**
  * @file ArgmaxCPU.cpp
  * @author GreenBean
- * @brief CPU backend for argmax. Hosts the Tensor::argmax method definition
- * (mirrors how Tensor::matmul lives in MatmulCPU.cpp).
- * @version 0.6
- * @date 2026-10-26
+ * @brief CPU backend for the argmax op.
+ * @internal
+ * Hosts the Tensor::argmax method definition.
+ * @endinternal
+ * @version 0.6.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>
@@ -33,7 +35,7 @@ namespace BeanTensor::Tensors::detail {
          * @brief Is the candidate key better than the incumbent? (scalar keys)
          * @param cand Candidate key.
          * @param best Incumbent key.
-         * @return T/F - the candidate should replace the incumbent.
+         * @return True when the candidate should replace the incumbent.
          */
         [[nodiscard]] bool key_better(const float64_t cand, const float64_t best) {
             if (bt_dev_std::isnan(cand)) {
@@ -43,14 +45,14 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Keys are widened to fp64 and ranked by key_better.
-         * @brief Scalar range argmax over fp32/fp64.
+         * Keys are widened to FP64 and ranked by key_better.
+         * @brief Scalar range argmax over FP32/FP64.
          * @param data Input elements.
          * @param begin First element considered.
          * @param end One past the last element considered.
          * @param best Best key so far; written when a better element is found.
          * @param best_idx Flat index of the best key.
-         * @return T/F - the chunk held at least one element.
+         * @return True when the chunk held at least one element.
          */
         template<typename T>
         bool argmax_range_scalar(const T* data, const size_t begin, const size_t end, float64_t& best, uint64_t& best_idx) {
@@ -69,14 +71,14 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Keys are widened to fp64 and ranked by key_better.
-         * @brief Scalar range argmax over fp16/bf16.
+         * Keys are widened to FP64 and ranked by key_better.
+         * @brief Scalar range argmax over FP16/BF16.
          * @param data Input elements.
          * @param begin First element considered.
          * @param end One past the last element considered.
          * @param best Best key so far; written when a better element is found.
          * @param best_idx Flat index of the best key.
-         * @return T/F - the chunk held at least one element.
+         * @return True when the chunk held at least one element.
          */
         template<typename H>
         bool argmax_range_half(const H* data, const size_t begin, const size_t end, float64_t& best, uint64_t& best_idx) {
@@ -101,7 +103,7 @@ namespace BeanTensor::Tensors::detail {
          * @param chi Candidate high lane.
          * @param blo Incumbent low lane.
          * @param bhi Incumbent high lane.
-         * @return T/F - the candidate should replace the incumbent.
+         * @return True when the candidate should replace the incumbent.
          */
         [[nodiscard]] bool pair_better(const float32_t clo, const float32_t chi, const float32_t blo, const float32_t bhi) {
             // Widen once, explicitly: the implicit float32 -> float64 promotion at the call sites trips -Werror=double-promotion.
@@ -127,7 +129,7 @@ namespace BeanTensor::Tensors::detail {
          * @param best_lo Best low lane so far.
          * @param best_hi Best high lane so far.
          * @param best_idx Flat index of the best pair.
-         * @return T/F - the chunk held at least one element.
+         * @return True when the chunk held at least one element.
          */
         template<typename P>
         bool argmax_range_packed(const P* data, const size_t begin, const size_t end,
@@ -149,16 +151,16 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Per-element key is the signed (lo, hi) lane pair widened to fp32 (every int4 value is exact), lexicographic.
+         * Per-element key is the signed (lo, hi) lane pair widened to FP32 (every INT4 value is exact), lexicographic.
          * No NaNs exist, so pair_better reduces to a plain ordered compare.
-         * @brief Scalar range argmax over int4x2.
+         * @brief Scalar range argmax over INT4x2.
          * @param data Input elements.
          * @param begin First element considered.
          * @param end One past the last element considered.
          * @param best_lo Best low lane so far.
          * @param best_hi Best high lane so far.
          * @param best_idx Flat index of the best pair.
-         * @return T/F - the chunk held at least one element.
+         * @return True when the chunk held at least one element.
          */
         bool argmax_range_i4x2(const int4x2_t* data, const size_t begin, const size_t end,
                                       float32_t& best_lo, float32_t& best_hi, uint64_t& best_idx) {
@@ -186,7 +188,7 @@ namespace BeanTensor::Tensors::detail {
          * @param end One past the last element considered.
          * @param best Best value so far; written when a larger element is found.
          * @param best_idx Flat index of the best value.
-         * @return T/F - the chunk held at least one element.
+         * @return True when the chunk held at least one element.
          */
         template<typename T>
         bool argmax_range_int(const T* data, const size_t begin, const size_t end, T& best, uint64_t& best_idx) {
@@ -202,8 +204,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Threaded chunk partials merged on the caller thread, strict-greater so the first index wins ties.
          * Not a friend of Tensor: takes the base pointer and numel precomputed.
+         * @endinternal
          * @brief Integer argmax over the whole tensor.
          * @param data Base pointer, offset already applied.
          * @param numel Element count.
@@ -232,9 +236,10 @@ namespace BeanTensor::Tensors::detail {
         // --------------------------- axis argmax kernels ---------------------------
 
         /**
+         * @internal
          * Chunks an output-position range worker across the CPU thread pool. Futures land on the
          * input and output tensors so teardown drains them (workers hold raw buffer pointers).
-         * Small outputs run inline. Mirrors linearalgebra_shared::launch_elementwise.
+         * Small outputs run inline.
          * CCD-aware: axis argmax is a reduction — the output indices are tiny but every
          * worker reads the whole input span (each output position scans axis_len elements),
          * and cross-CCD reads are the cheap direction (~15-20% vs ~8x for writes), so the
@@ -243,6 +248,7 @@ namespace BeanTensor::Tensors::detail {
          * produced or last warmed the input); larger inputs stay on the whole pool for
          * bandwidth. The chunk count still assumes all t_count threads — group workers
          * simply claim multiple chunks from the queue.
+         * @endinternal
          * @brief Threaded axis-argmax launcher with CCD-local routing by input span.
          * @param worker Callable taking (begin, end) over output positions; copied into each task.
          * @param out_numel Output element count to cover.
@@ -283,9 +289,9 @@ namespace BeanTensor::Tensors::detail {
          * Output position o decomposes as (outer, in_off) = (o / inner, o % inner) with the scan
          * base at outer * axis_len * inner + in_off. Keys rank by key_better, so the first
          * strict maximum wins ties and the first NaN beats every non-NaN value.
-         * @brief Range axis argmax over fp32/fp64/fp16/bf16 (fp64 keys).
+         * @brief Range axis argmax over FP32/FP64/FP16/BF16 (FP64 keys).
          * @param data Input elements.
-         * @param out Output int64 indices.
+         * @param out Output INT64 indices.
          * @param axis_len Length of the reduced axis.
          * @param inner Stride of the reduced axis (product of the trailing dims).
          * @param begin First output position computed.
@@ -316,9 +322,9 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Per-element key is the widened (lo, hi) lane pair, lexicographic, NaN-wins per lane —
          * the same ranking as the flat packed argmax.
-         * @brief Range axis argmax over fp16x2/bf16x2.
+         * @brief Range axis argmax over FP16x2/BF16x2.
          * @param data Input elements.
-         * @param out Output int64 indices.
+         * @param out Output INT64 indices.
          * @param axis_len Length of the reduced axis.
          * @param inner Stride of the reduced axis (product of the trailing dims).
          * @param begin First output position computed.
@@ -347,10 +353,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Per-element key is the signed (lo, hi) nibble pair widened to fp32 (exact), lexicographic.
-         * @brief Range axis argmax over int4x2.
+         * Per-element key is the signed (lo, hi) nibble pair widened to FP32 (exact), lexicographic.
+         * @brief Range axis argmax over INT4x2.
          * @param data Input elements.
-         * @param out Output int64 indices.
+         * @param out Output INT64 indices.
          * @param axis_len Length of the reduced axis.
          * @param inner Stride of the reduced axis (product of the trailing dims).
          * @param begin First output position computed.
@@ -381,7 +387,7 @@ namespace BeanTensor::Tensors::detail {
          * Strict greater wins, so ties keep the lower axis index.
          * @brief Range axis argmax over integer dtypes.
          * @param data Input elements.
-         * @param out Output int64 indices.
+         * @param out Output INT64 indices.
          * @param axis_len Length of the reduced axis.
          * @param inner Stride of the reduced axis (product of the trailing dims).
          * @param begin First output position computed.
@@ -422,7 +428,6 @@ namespace BeanTensor::Tensors::detail {
             case DType::Float32: case DType::Float64: case DType::Float16: case DType::BFloat16: {
                 std::vector<FloatPart> partials(IncludedCPUFeatures().threads, {.key = 0.0, .idx = 0, .has = false});
                 /**
-                 * Picks the scalar or half argmax range kernel by T and drains the futures.
                  * @brief Threaded float argmax for one concrete element type.
                  * @param data Base pointer, offset already applied.
                  * @note Lambda subcall. Self-execution prohibited.
@@ -455,7 +460,6 @@ namespace BeanTensor::Tensors::detail {
             case DType::Float16x2: case DType::BFloat16x2: case DType::Int4x2: {
                 std::vector<PackedPart> partials(IncludedCPUFeatures().threads, {.lo = 0.0f, .hi = 0.0f, .idx = 0, .has = false});
                 /**
-                 * Runs argmax_range_packed<P> over every chunk and drains the futures.
                  * @brief Threaded packed argmax for one concrete packed type.
                  * @param data Base pointer, offset already applied.
                  * @note Lambda subcall. Self-execution prohibited.
@@ -507,10 +511,10 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * Dispatches on dtype; every output position scans the reduced axis independently, so chunk
-     * partials need no merge. axis_len/inner come from the contiguous strides.
-     * @brief CPU argmax along one axis, written as int64 indices into the output tensor.
+     * partials need no merge.
+     * @brief CPU argmax along one axis, written as INT64 indices into the output tensor.
      * @param t Input tensor.
-     * @param out Output tensor (input shape minus the axis), Int64 dtype.
+     * @param out Output tensor (input shape minus the axis), INT64 dtype.
      * @param axis Axis to reduce.
      */
     void argmax_axis_cpu(const Tensor& t, Tensor& out, const size_t axis) {
@@ -525,7 +529,6 @@ namespace BeanTensor::Tensors::detail {
         switch (t.dtype) {
             case DType::Float32: case DType::Float64: case DType::Float16: case DType::BFloat16: {
                 /**
-                 * Launches argmax_axis_range_float<T> over the output positions.
                  * @brief Threaded float axis argmax for one concrete element type.
                  * @param data Base pointer, offset already applied.
                  * @note Lambda subcall. Self-execution prohibited.
@@ -544,7 +547,6 @@ namespace BeanTensor::Tensors::detail {
             }
             case DType::Float16x2: case DType::BFloat16x2: case DType::Int4x2: {
                 /**
-                 * Launches the packed/i4x2 axis range kernel over the output positions.
                  * @brief Threaded packed axis argmax for one concrete packed type.
                  * @param data Base pointer, offset already applied.
                  * @note Lambda subcall. Self-execution prohibited.
@@ -565,7 +567,6 @@ namespace BeanTensor::Tensors::detail {
             case DType::Int8: case DType::UInt8: case DType::Int16: case DType::UInt16:
             case DType::Int32: case DType::UInt32: case DType::Int64: case DType::UInt64: {
                 /**
-                 * Launches argmax_axis_range_int<T> over the output positions.
                  * @brief Threaded integer axis argmax for one concrete element type.
                  * @param data Base pointer, offset already applied.
                  * @note Lambda subcall. Self-execution prohibited.
@@ -620,7 +621,7 @@ namespace BeanTensor::Tensors {
     }
 
     /**
-     * Requires a non-empty contiguous tensor and axis < ndim. The output holds one int64 index
+     * Requires a non-empty contiguous tensor and axis < ndim. The output holds one INT64 index
      * per slice orthogonal to the axis, in the input shape with the axis removed (a rank-1 input
      * reduces to shape {1}). The compute is queued asynchronously, but the returned tensor is
      * moved out, and the move drains pending work, so argmax(axis) effectively blocks before
@@ -628,7 +629,7 @@ namespace BeanTensor::Tensors {
      * future, surfacing at its next sync().
      * @brief Index of the largest element along one axis.
      * @param axis Axis to reduce.
-     * @return Int64 tensor of per-slice argmax indices.
+     * @return INT64 tensor of per-slice argmax indices.
      */
     Tensor Tensor::argmax(const size_t axis) const {
         sync();
@@ -670,7 +671,7 @@ namespace BeanTensor::Tensors {
      * ties, and NaN never wins. CPU-only, rank-2 {rows, classes}, axis 1.
      * @brief Index of the largest class lane per row of packed x2 logits.
      * @param axis Must be 1.
-     * @return Int64 tensor of shape {rows} holding class indices in [0, 2*classes).
+     * @return INT64 tensor of shape {rows} holding class indices in [0, 2*classes).
      * @throws ErrorHandling::MismatchedDTypes The tensor is not Float16x2 or BFloat16x2.
      * @throws ErrorHandling::NotImplemented Not rank-2, axis is not 1, or the tensor is on the GPU.
      * @throws ErrorHandling::IndexOutOfRange The tensor is empty.

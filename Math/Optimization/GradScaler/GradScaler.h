@@ -6,8 +6,8 @@
  * dynamically grows or backs off the scale factor. A skipped step never calls
  * the optimizer, so Adam's per-parameter step counter and moment buffers are
  * not touched and SGD leaves parameters unchanged.
- * @version 0.1
- * @date 2026-11-14
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -92,7 +92,7 @@ namespace BeanTensor::Optimization {
          * check is run.
          *
          * The finite scan is implemented with existing device ops
-         * (sub/equal/min); no host fp16 arithmetic is performed. Gradients must
+         * (sub/equal/min); no host FP16 arithmetic is performed. Gradients must
          * be contiguous and of a float kind.
          * @brief In-place gradient unscale + finite check.
          * @param module Module whose parameter gradients will be unscaled and checked.
@@ -189,8 +189,8 @@ namespace BeanTensor::Optimization {
 
         /**
          * In-place division of a single contiguous gradient tensor by the
-         * current scale. Kept as high-precision compute (fp32/fp64) and narrowed
-         * into fp16/bf16/packed storage, matching the elementwise division
+         * current scale. Kept as high-precision compute (FP32/FP64) and narrowed
+         * into FP16/BF16/packed storage, matching the elementwise division
          * contract. Float kinds only.
          * @brief Divide one gradient tensor by the scale in place.
          */
@@ -198,7 +198,7 @@ namespace BeanTensor::Optimization {
 
         /**
          * True when every element of the contiguous gradient tensor is finite.
-         * Uses sub/equal/min on existing device ops; no host fp16 math.
+         * Uses sub/equal/min on existing device ops; no host FP16 math.
          * @brief Check one gradient tensor for finite values.
          */
         [[nodiscard]] bool check_finite_(const Tensors::Tensor& grad) const;

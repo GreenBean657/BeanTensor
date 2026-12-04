@@ -2,13 +2,13 @@
  * @file IndexingCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for the indexing ops (index_select, gather, cat).
- * Divergent twin of Math/Shape/Indexing/IndexingHIP.cpp — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical. The ops are pure byte movement: no kernels, just
- * device-to-device slab/element copies; index tensors are staged to the host
- * so bounds checks run where they can throw.
- * @version 0.2
- * @date 2026-10-22
+ * @internal
+ * The ops are pure byte movement: no kernels, just device-to-device
+ * slab/element copies. Index tensors are staged to the host so bounds checks
+ * run where they can throw.
+ * @endinternal
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <cstdint>
@@ -26,12 +26,15 @@ namespace BeanTensor::Tensors::detail {
     using namespace indexing_shared;
 
     /**
-     * Runs on the CPU thread pool at high priority; the future lands on all three tensors.
      * @brief GPU index_select along axis (host-staged indices, D2D slab copies).
      * @param t Input tensor (contiguous).
      * @param idx Rank-1 integer index tensor (contiguous).
      * @param out Fresh output tensor, t's shape with shape[axis] = idx.numel.
      * @param axis Axis selected along.
+     * @internal
+     * Runs on the CPU thread pool at high priority; the future lands on all
+     * three tensors.
+     * @endinternal
      */
     __host__ void index_select_gpu(const Tensor& t, const Tensor& idx, const Tensor& out, const size_t axis) {
         if (t.device != Device::GPU || idx.device != Device::GPU || out.device != Device::GPU) {
@@ -50,12 +53,14 @@ namespace BeanTensor::Tensors::detail {
         const auto inner = span_product(t.shape, axis + 1, t.ndim);
         const auto picks = idx.numel;
         /**
+         * @brief Pool worker for the GPU index_select.
+         * @note Lambda subcall. Self-execution prohibited.
+         * @internal
          * Raw pointers and scalars are captured by value: the future lands on the tensors, so buffer
          * teardown always drains this worker first. Index values are staged host-side (the staging
          * cudaMemcpy syncs the default stream), bounds-checked there, then each (outer, pick) pair
          * issues one D2D slab copy of inner elements.
-         * @brief Pool worker for the GPU index_select.
-         * @note Lambda subcall. Self-execution prohibited.
+         * @endinternal
          */
         const auto worker = [=] {
             std::vector<uint8_t> staged(idx_nbytes);
@@ -92,12 +97,15 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * Runs on the CPU thread pool at high priority; the future lands on all three tensors.
      * @brief GPU gather along axis (host-staged indices, per-element D2D copies).
      * @param t Input tensor (contiguous).
      * @param idx Integer index tensor, same rank as t (contiguous).
      * @param out Fresh output tensor with idx's shape and t's dtype.
      * @param axis Axis gathered along.
+     * @internal
+     * Runs on the CPU thread pool at high priority; the future lands on all
+     * three tensors.
+     * @endinternal
      */
     __host__ void gather_gpu(const Tensor& t, const Tensor& idx, const Tensor& out, const size_t axis) {
         if (t.device != Device::GPU || idx.device != Device::GPU || out.device != Device::GPU) {
@@ -117,10 +125,12 @@ namespace BeanTensor::Tensors::detail {
         auto t_dims = std::vector(t.dims, t.dims + BT_TENSOR_MAX_DIMS);
         const auto out_dims = std::vector(out.dims, out.dims + BT_TENSOR_MAX_DIMS);
         /**
-         * Same staging contract as index_select's worker; every output element
-         * is one D2D copy (correctness-first: gather has no slab structure).
          * @brief Pool worker for the GPU gather.
          * @note Lambda subcall. Self-execution prohibited.
+         * @internal
+         * Same staging contract as index_select's worker; every output element
+         * is one D2D copy (correctness-first: gather has no slab structure).
+         * @endinternal
          */
         const auto worker = [=] {
             std::vector<uint8_t> staged(idx_nbytes);
@@ -161,11 +171,14 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * Runs on the CPU thread pool at high priority; the future lands on the output and every input.
      * @brief GPU concatenation along axis (D2D slab copies per input per outer position).
      * @param tensors Input list (validated by Tensor::cat).
      * @param out Fresh output tensor, summed extent along axis.
      * @param axis Axis concatenated along.
+     * @internal
+     * Runs on the CPU thread pool at high priority; the future lands on the
+     * output and every input.
+     * @endinternal
      */
     __host__ void cat_gpu(const std::vector<Tensor>& tensors, const Tensor& out, const size_t axis) {
         for (const auto& t : tensors) {

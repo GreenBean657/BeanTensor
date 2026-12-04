@@ -1,14 +1,12 @@
 /**
  * @file Dashboard.cpp
  * @author GreenBean
- * @brief Implementation of the TTY-gated framed training dashboard (renderer
- * v2). See Dashboard.h for the inert/active contract, the geometry contract
- * (per-frame TIOCGWINSZ check; one notice then render-inert when too small),
- * and the region-redraw/persistence model. There is no terminal state to
- * restore in v2 — no alternate screen, no hidden cursor — so the constructor
- * starts the render thread plainly and a construction throw needs no undo.
- * @version 0.5
- * @date 2026-11-19
+ * @brief Implementation of the TTY-gated framed training dashboard.
+ * See Dashboard.h for the inert/active contract, the geometry contract
+ * (per-frame terminal-size check; one notice then render-inert when too
+ * small), and the region-redraw/persistence model.
+ * @version 0.5.1
+ * @date 2026-12-03
  */
 #include "Helpers/Dashboard/Dashboard.h"
 
@@ -145,7 +143,7 @@ namespace {
           loss_window_(loss_window > 0 ? loss_window : 1),
           active_(sink_is_tty) {
         if (active_) {
-            // v2 claims no terminal state, so a throw here leaves nothing to undo.
+            // A construction throw here leaves no terminal state to undo.
             render_thread_ = std::thread([this] {
                 render_loop();
             });

@@ -1,9 +1,9 @@
 /**
  * @file SoftmaxCEG.hpp
  * @author GreenBean
- * @brief CPU only build fall back for softmax_ce backward - throws and does nothing else.
- * @version 0.1
- * @date 2026-10-20
+ * @brief CPU-only build fallback for softmax_ce backward.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

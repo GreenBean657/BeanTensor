@@ -1,11 +1,9 @@
 /**
  * @file GradAccAVX2.cpp
  * @author GreenBean
- * @brief AVX2+FMA kernels for grad accumulation (fp32/fp64). Compiled with
- * -mavx2 -mfma -mf16c; execution is gated at runtime via
- * grad_acc_avx2_available().
- * @version 0.1
- * @date 2026-10-20
+ * @brief AVX2+FMA kernels for grad accumulation (FP32/FP64).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <immintrin.h>
 
@@ -15,7 +13,6 @@
 namespace BeanTensor::Math::Autograd {
 
     /**
-     * Cached through IncludedCPUFeatures(); callers gate every AVX2 kernel on this.
      * @brief AVX2 && FMA verification, for autograd kernels.
      * @return True when the CPU supports AVX2 and FMA.
      */
@@ -25,9 +22,11 @@ namespace BeanTensor::Math::Autograd {
     }
 
     /**
+     * @internal
      * Processes 8 lanes per step over [begin, end); the remainder runs scalar.
      * Single-rounding add, bit-identical to the scalar kernels.
-     * @brief AVX2 range grad accumulation (fp32).
+     * @endinternal
+     * @brief AVX2 range grad accumulation (FP32).
      * @param w Gradient buffer, accumulated in place.
      * @param d Delta buffer added into w.
      * @param begin First element computed.
@@ -44,9 +43,11 @@ namespace BeanTensor::Math::Autograd {
     }
 
     /**
+     * @internal
      * Processes 4 lanes per step over [begin, end); the remainder runs scalar.
      * Single-rounding add, bit-identical to the scalar kernels.
-     * @brief AVX2 range grad accumulation (fp64).
+     * @endinternal
+     * @brief AVX2 range grad accumulation (FP64).
      * @param w Gradient buffer, accumulated in place.
      * @param d Delta buffer added into w.
      * @param begin First element computed.

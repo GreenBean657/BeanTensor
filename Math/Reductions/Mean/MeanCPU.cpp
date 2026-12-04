@@ -1,11 +1,12 @@
 /**
  * @file MeanCPU.cpp
  * @author GreenBean
- * @brief CPU backend for mean. Hosts the Tensor::mean method definition
- * (mirrors how Tensor::sum lives in SumCPU.cpp), wiring the MeanG backward
- * node onto the output.
- * @version 0.6
- * @date 2026-10-26
+ * @brief CPU backend for the mean op.
+ * @internal
+ * Hosts the Tensor::mean method definition, wiring the MeanG backward node onto the output.
+ * @endinternal
+ * @version 0.6.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>
@@ -32,7 +33,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Sequential order; float means are not guaranteed bit-identical across dispatch tiers
          * or backends (the accumulation order is backend-defined, same as sum).
-         * @brief Scalar range sum for the mean (fp32/fp64).
+         * @brief Scalar range sum for the mean (FP32/FP64).
          * @param data Input elements.
          * @param begin First element summed.
          * @param end One past the last element summed.
@@ -48,7 +49,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Scalar range sum for the mean (fp16/bf16, fp32 accumulate).
+         * @brief Scalar range sum for the mean (FP16/BF16, FP32 accumulate).
          * @param data Input elements.
          * @param begin First element summed.
          * @param end One past the last element summed.
@@ -64,8 +65,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Lanes accumulate independently in fp32.
-         * @brief Scalar range sum for the mean (fp16x2/bf16x2, per-lane fp32 accumulate).
+         * Lanes accumulate independently in FP32.
+         * @brief Scalar range sum for the mean (FP16x2/BF16x2, per-lane FP32 accumulate).
          * @param data Input elements.
          * @param begin First element summed.
          * @param end One past the last element summed.
@@ -85,12 +86,12 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * A running fp32 sum saturates once the total passes 2^24: the addend
+         * A running FP32 sum saturates once the total passes 2^24: the addend
          * falls below the running sum's ulp and is absorbed, so a large-tensor
-         * fp32 mean would lose most of its value. fp64 partials keep every
+         * FP32 mean would lose most of its value. FP64 partials keep every
          * addend significant (a 2^53 ceiling no in-cache or DRAM tensor
-         * reaches at fp32 magnitudes).
-         * @brief Widened range sum for the mean (fp32 input, fp64 accumulate).
+         * reaches at FP32 magnitudes).
+         * @brief Widened range sum for the mean (FP32 input, FP64 accumulate).
          * @param data Input elements.
          * @param begin First element summed.
          * @param end One past the last element summed.
@@ -105,7 +106,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Widened range sum for the mean (fp16/bf16, fp64 accumulate).
+         * @brief Widened range sum for the mean (FP16/BF16, FP64 accumulate).
          * @param data Input elements.
          * @param begin First element summed.
          * @param end One past the last element summed.
@@ -121,7 +122,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Widened range sum for the mean (fp16x2/bf16x2, fp64 accumulate).
+         * @brief Widened range sum for the mean (FP16x2/BF16x2, FP64 accumulate).
          * @param data Input elements.
          * @param begin First element summed.
          * @param end One past the last element summed.
@@ -141,10 +142,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Unlike sum()'s modular uint64 contract, the mean accumulates in fp64: a wrapped sum
+         * Unlike sum()'s modular UINT64 contract, the mean accumulates in FP64: a wrapped sum
          * divided by numel would be meaningless. Values past 2^53 in magnitude can lose low
-         * bits (documented); narrowing truncates toward zero and clamps to the dtype range.
-         * @brief Scalar range sum for the mean (all integer dtypes, fp64 accumulate).
+         * bits; narrowing truncates toward zero and clamps to the dtype range.
+         * @brief Scalar range sum for the mean (all integer dtypes, FP64 accumulate).
          * @param data Input elements.
          * @param begin First element summed.
          * @param end One past the last element summed.
@@ -160,8 +161,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Signed nibble values accumulate per lane in fp32 (every sum with |value| < 2^24 is exact).
-         * @brief Scalar range sum for the mean (int4x2, per-lane fp32 accumulate).
+         * Signed nibble values accumulate per lane in FP32 (every sum with |value| < 2^24 is exact).
+         * @brief Scalar range sum for the mean (INT4x2, per-lane FP32 accumulate).
          * @param data Input elements.
          * @param begin First element summed.
          * @param end One past the last element summed.
@@ -180,9 +181,9 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Clamp to the dtype range, then truncate toward zero — the same narrowing rule as the
          * GradDType float->int boundary cast. A NaN mean stores 0 (there is no integer NaN).
-         * The uint64/int64 maxima round UP to 2^64/2^63 in fp64, so the >= guard must fire
+         * The UINT64/INT64 maxima round UP to 2^64/2^63 in FP64, so the >= guard must fire
          * before the static_cast (which would be UB at exactly 2^64/2^63).
-         * @brief Narrow an fp64 mean to an integer dtype.
+         * @brief Narrow an FP64 mean to an integer dtype.
          * @param v FP64 mean.
          * @return The mean narrowed into T's range.
          */
@@ -297,7 +298,6 @@ namespace BeanTensor::Tensors::detail {
             case DType::Int32: case DType::UInt32: case DType::Int64: case DType::UInt64: {
                 std::vector<float64_t> partials(IncludedCPUFeatures().threads, 0.0);
                 /**
-                 * Runs mean_range_int<T> over every chunk and drains the futures.
                  * @brief Threaded integer mean for one concrete element type.
                  * @param data Base pointer, offset already applied.
                  * @note Lambda subcall. Self-execution prohibited.

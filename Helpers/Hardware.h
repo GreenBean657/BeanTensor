@@ -2,8 +2,8 @@
  * @file Hardware.h
  * @author GreenBean
  * @brief CPU feature set detection, cached runtime feature queries, cache sizing, and CCD topology detection.
- * @version 0.4
- * @date 2026-10-26
+ * @version 0.4.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -34,9 +34,8 @@
 #endif
 
 /**
- * CPU Feature Set Types, used to determine what is or isn't available.
- * If a instruction set is not listed here, its not used by BeanTensor. It likely wasn't compiled in the binary - don't try to use it.
- * @brief CPU Feature Set Types, used to determine and test features are available on the current CPU.
+ * CPU feature set identifiers. An instruction set not listed here is not used by BeanTensor.
+ * @brief CPU feature identifiers for the features available on the current CPU.
  */
 enum CPUFeatureSetTypes {
     CPUFeatureSetType_F16C = 1,
@@ -54,8 +53,9 @@ enum CPUFeatureSetTypes {
 };
 
 /**
- * Get the CPU feature set. If you didn't obtain this value by calling IncludedCPUFeatures(), you wont get what you are looking for. This is a static value, and will not change during runtime.
- * @brief CPU Feature Set, used to determine what features are available on the current CPU.
+ * CPU feature set instance. Obtain it via IncludedCPUFeatures(); it is a static
+ * value and does not change during runtime.
+ * @brief CPU feature set for the current CPU.
  */
 struct alignas(8) CPUFeatureSets {
     uint32_t features;
@@ -63,30 +63,35 @@ struct alignas(8) CPUFeatureSets {
     // TODO - (Marked TODO for V1 final check.) if features ends up being uint16_t, compact threads to align at 32 bit total.
 
     /**
-     * @brief INTERNAL - Set a feature as present.
-     * Set a feature as present on this CPU. Affects this CPUFeatureSets instance only.
+     * Set a feature as present on this CPUFeatureSets instance only.
+     * @internal
+     * Only IncludedCPUFeatures() should call this; calling it elsewhere desyncs
+     * the instance from the real CPU.
+     * @endinternal
+     * @brief Set a feature as present.
      * @param n CPUFeatureSetTypes to set.
-     * @note You probably shouldn't call this - you will desync your CPUFeatureSets instance. Use has_feature.
      */
     void set_feature(const CPUFeatureSetTypes n) noexcept {
         features |= 1u << n;
     }
 
     /**
-     * @brief INTERNAL - Clear a feature as present.
-     * Clear a feature as present on this CPU. Affects this CPUFeatureSets instance only
+     * Clear a feature on this CPUFeatureSets instance only.
+     * @internal
+     * Only IncludedCPUFeatures() should call this; calling it elsewhere desyncs
+     * the instance from the real CPU.
+     * @endinternal
+     * @brief Clear a feature.
      * @param n CPUFeatureSetTypes to clear.
-     * @note You probably shouldn't call this - you will desync your CPUFeatureSets instance. Use has_feature.
      */
     void clear_feature(const CPUFeatureSetTypes n) noexcept {
         features &= ~(1u << n);
     }
 
     /**
-     * @brief Check if a feature is present.
-     * Check if a feature is present on this CPU, based on what this CPUFeatureSets instance was told.
+     * @brief Check if a feature is present on this CPU.
      * @param n CPUFeatureSetTypes to check.
-     * @return [TRUE/FALSE] Present.
+     * @return True when the feature is present.
      */
     [[nodiscard]] bool has_feature(const CPUFeatureSetTypes n) const noexcept {
         return (features >> n) & 1u;

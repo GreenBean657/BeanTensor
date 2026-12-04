@@ -2,9 +2,8 @@
  * @file AvgPool2dHIP.cpp
  * @author GreenBean
  * @brief HIP/ROCm backend for AvgPool2d forward/backward.
- * Divergent twin of Math/Spatial/AvgPool2d/AvgPool2dCUDA.cu.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <climits>
@@ -119,9 +118,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Narrow an fp64 mean to an integer dtype on the device. Mirrors the CPU
+         * Narrow an FP64 mean to an integer dtype on the device. Mirrors the CPU
          * narrow_mean_int helper: NaN -> 0, clamp to range, truncate toward zero.
-         * @brief Device-side fp64 mean -> integer narrowing.
+         * @brief Device-side FP64 mean -> integer narrowing.
          */
         template<typename T>
         __device__ __forceinline__ T narrow_mean_int(const float64_t v) {

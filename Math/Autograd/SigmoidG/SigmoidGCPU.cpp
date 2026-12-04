@@ -1,10 +1,10 @@
 /**
  * @file SigmoidGCPU.cpp
  * @author GreenBean
- * @brief Backward trampoline for sigmoid: recompute s = sigmoid(x) and
+ * @brief Node entry point for sigmoid: recompute s = sigmoid(x) and
  * deliver dx = dy * s * (1-s).
- * @version 0.1
- * @date 2026-10-28
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <optional>
 

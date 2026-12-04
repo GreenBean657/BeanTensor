@@ -2,8 +2,8 @@
  * @file AvgPool2d.cpp
  * @author GreenBean
  * @brief AvgPool2d layer implementation: forward delegates to Tensor::avg_pool2d.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include "Module/AvgPool2d.h"
 
@@ -34,8 +34,10 @@ namespace BeanTensor::Modules {
     }
 
     /**
+     * @internal
      * Parameter values are overwritten from the file's tensor records after
      * construction; this only establishes shapes and registry.
+     * @endinternal
      * @param spec Architecture spec for this node only.
      * @return The constructed module.
      * @throws ErrorHandling::CorruptFile a hyperparameter is missing, malformed, or out of range.

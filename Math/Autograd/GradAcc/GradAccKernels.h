@@ -1,9 +1,9 @@
 /**
  * @file GradAccKernels.h
  * @author GreenBean
- * @brief SIMD kernels + runtime probes for grad accumulation (fp32/fp64).
- * @version 0.1
- * @date 2026-10-20
+ * @brief SIMD kernels + runtime probes for grad accumulation (FP32/FP64).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

@@ -2,16 +2,12 @@
  * @file ElementwiseHipShared.h
  * @author GreenBean
  * @brief HIP-side shared helpers for the elementwise GPU backend: grid
- * constants, device twins of the CPU unaccel fp32->fp16/bf16 narrowing
- * (bit-exact, including the fp16 overflow clamp and the BF16 subnormal
- * flush), half/packed/int4 lane helpers, the broadcast offset decomposition,
+ * constants, device twins of the CPU unaccel FP32 -> FP16/BF16 narrowing
+ * (bit-exact, including the FP16 overflow clamp and the BF16 subnormal
+ * flush), half/packed/INT4 lane helpers, the broadcast offset decomposition,
  * and the per-dtype scalar apply functions.
- * Divergent twin of Math/Elementwise/ElementwiseCudaShared.h — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing
- * (CPU unaccel pathway), same wrap integer ops, same div-by-zero/min-rules.
- * @version 0.1.3
- * @date 2026-10-22
+ * @version 0.1.4
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -51,12 +47,12 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
 
     // --------------------------- narrowing twins ---------------------------
     // Both mirror the CPU unaccel pathway (Intrinsics/Native/DTypeConversions.h)
-    // bit-for-bit so GPU results are identical to the CPU dispatcher's, per the
-    // Project parity invariant. Pure bit manipulation — no intrinsics.
+    // bit-for-bit so GPU results are identical to the CPU dispatcher's.
+    // Pure bit manipulation — no intrinsics.
 
     /**
      * Mirror of unaccel_fp32_to_bf16: NaN/Inf truncate the payload (NaN sets
-     * the quiet bit), fp32-subnormal/zero inputs flush to signed zero,
+     * the quiet bit), FP32-subnormal/zero inputs flush to signed zero,
      * everything else rounds RNE via the add-half-plus-LSB bit trick.
      * @brief Device twin of the CPU unaccel FP32 -> BF16 narrowing.
      * @param f FP32 value to narrow.
@@ -119,7 +115,7 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
             // FP16-subnormal result: shift the mantissa into place with RNE gradual underflow.
             const auto mant24 = (to_bits & 0x007FFFFFu) | 0x00800000u;
             if (
-                const auto shift = 126u - exp_field; // distance to the fp16 subnormal LSB (2^-24)
+                const auto shift = 126u - exp_field; // distance to the FP16 subnormal LSB (2^-24)
                 shift <= 25u
                 ) {
                 const auto halfway = 1u << (shift - 1u);
@@ -138,15 +134,15 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
     // --------------------------- lane helpers ---------------------------
 
     /**
-     * @brief Widen one fp16 lane to fp32 (exact, hardware conversion).
+     * @brief Widen FP16 -> FP32 (exact, hardware conversion).
      * @param v Half-width lane value.
-     * @return The lane widened to fp32.
+     * @return The lane widened to FP32.
      */
     __device__ __forceinline__ float32_t dev_widen(const float16_t v) { return __half2float(v); }
     /**
-     * @brief Widen one bf16 lane to fp32 (exact, hardware conversion).
+     * @brief Widen BF16 -> FP32 (exact, hardware conversion).
      * @param v Half-width lane value.
-     * @return The lane widened to fp32.
+     * @return The lane widened to FP32.
      */
     __device__ __forceinline__ float32_t dev_widen(const bfloat16_t v) { return __bfloat162float(v); }
 
@@ -185,26 +181,26 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
     __device__ __forceinline__ bfloat16_t dev_lane_hi(const bfloat16x2_t& v) { return __high2bfloat16(v); }
 
     /**
-     * @brief Pack two narrowed fp16 lanes back into a packed value.
+     * @brief Pack two narrowed FP16 lanes back into a packed value.
      * @param lo Low lane.
      * @param hi High lane.
      * @return Packed value with lo in the low half, hi in the high half.
      */
     __device__ __forceinline__ float16x2_t dev_pack_lanes(const float16_t lo, const float16_t hi) { return __halves2half2(lo, hi); }
     /**
-     * @brief Pack two narrowed bf16 lanes back into a packed value.
+     * @brief Pack two narrowed BF16 lanes back into a packed value.
      * @param lo Low lane.
      * @param hi High lane.
      * @return Packed value with lo in the low half, hi in the high half.
      */
     __device__ __forceinline__ bfloat16x2_t dev_pack_lanes(const bfloat16_t lo, const bfloat16_t hi) { return __halves2bfloat162(lo, hi); }
 
-    // --------------------------- int4x2 helpers ---------------------------
+    // --------------------------- INT4x2 helpers ---------------------------
 
     /**
      * Low 4 bits, sign-extended from bit 3.
-     * @brief Sign-extended low nibble of a packed int4 pair.
-     * @param v Packed int4 pair.
+     * @brief Sign-extended low nibble of a packed INT4 pair.
+     * @param v Packed INT4 pair.
      * @return Low nibble in [-8, 7].
      */
     __device__ __forceinline__ int32_t dev_int4_lo(const int4x2_t v) {
@@ -214,8 +210,8 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
 
     /**
      * High 4 bits, sign-extended from bit 3.
-     * @brief Sign-extended high nibble of a packed int4 pair.
-     * @param v Packed int4 pair.
+     * @brief Sign-extended high nibble of a packed INT4 pair.
+     * @param v Packed INT4 pair.
      * @return High nibble in [-8, 7].
      */
     __device__ __forceinline__ int32_t dev_int4_hi(const int4x2_t v) {
@@ -225,10 +221,10 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
 
     /**
      * Only the low 4 bits of each input survive, so out-of-range sums wrap.
-     * @brief Pack two signed values into an int4 pair (modular, low 4 bits each).
+     * @brief Pack two signed values into an INT4 pair (modular, low 4 bits each).
      * @param lo Value for the low nibble.
      * @param hi Value for the high nibble.
-     * @return Packed int4 pair.
+     * @return Packed INT4 pair.
      */
     __device__ __forceinline__ int4x2_t dev_pack_int4(const int32_t lo, const int32_t hi) {
         return static_cast<int4x2_t>(static_cast<uint8_t>((lo & 0xF) | ((hi & 0xF) << 4)));
@@ -240,8 +236,7 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
      * Device twin of elementwise_shared::bcast_offsets: decomposes the flat
      * output index into output coordinates and accumulates each operand's
      * element offset from its broadcast-adjusted strides. The exact fast path
-     * (identical shapes) maps both offsets to the flat index. The two must
-     * stay behaviorally identical to the host loop.
+     * (identical shapes) maps both offsets to the flat index.
      * @brief Element offsets of both operands for output flat index i.
      * @param plan Broadcast execution plan.
      * @param i Flat output index.
@@ -270,7 +265,7 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
     /**
      * Single-rounding native op; Div is IEEE (x/0 -> inf/nan), Pow is powf (the
      * device-libm twin of std::pow on floats).
-     * @brief Scalar binary apply (fp32).
+     * @brief Scalar binary apply (FP32).
      */
     template<ElementwiseOp Op>
     __device__ __forceinline__ float32_t dev_apply_native(const float32_t a, const float32_t b) {
@@ -290,7 +285,7 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
     /**
      * Single-rounding native op; Div is IEEE, Pow is pow (the device-libm twin
      * of std::pow on doubles).
-     * @brief Scalar binary apply (fp64).
+     * @brief Scalar binary apply (FP64).
      */
     template<ElementwiseOp Op>
     __device__ __forceinline__ float64_t dev_apply_native(const float64_t a, const float64_t b) {
@@ -308,8 +303,8 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
     }
 
     /**
-     * Widen to fp32, apply, narrow through the CPU-matching unaccel twin.
-     * @brief Scalar binary apply (fp16/bf16, fp32 compute).
+     * Widen -> FP32, apply, narrow through the CPU-matching unaccel twin.
+     * @brief Scalar binary apply (FP16/BF16, FP32 compute).
      */
     template<typename H, ElementwiseOp Op>
     __device__ __forceinline__ H dev_apply_half(const H a, const H b) {
@@ -355,7 +350,7 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
 
     /**
      * Per-lane widen/apply/narrow, repack on store.
-     * @brief Scalar binary apply (fp16x2/bf16x2, per-lane fp32 compute).
+     * @brief Scalar binary apply (FP16x2/BF16x2, per-lane FP32 compute).
      */
     template<typename P, ElementwiseOp Op>
     __device__ __forceinline__ P dev_apply_packed(const P& a, const P& b) {
@@ -404,7 +399,7 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
      * Per-nibble apply, repack on store. Add/Sub/Mul wrap per nibble (the
      * pack keeps the low 4 bits); Div truncates per nibble with the same
      * div-by-zero -> 0 rule.
-     * @brief Scalar binary apply (int4x2, per-nibble).
+     * @brief Scalar binary apply (INT4x2, per-nibble).
      */
     template<ElementwiseOp Op>
     __device__ __forceinline__ int4x2_t dev_apply_int4x2(const int4x2_t a, const int4x2_t b) {
@@ -447,7 +442,7 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
 
     /**
      * expf/logf (device-libm twins of std::exp/std::log on floats).
-     * @brief Scalar unary apply (fp32).
+     * @brief Scalar unary apply (FP32).
      */
     template<ElementwiseUnaryOp Op>
     __device__ __forceinline__ float32_t dev_apply_unary_native(const float32_t v) {
@@ -464,7 +459,7 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
 
     /**
      * exp/log (device-libm twins of std::exp/std::log on doubles).
-     * @brief Scalar unary apply (fp64).
+     * @brief Scalar unary apply (FP64).
      */
     template<ElementwiseUnaryOp Op>
     __device__ __forceinline__ float64_t dev_apply_unary_native(const float64_t v) {
@@ -480,8 +475,8 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
     }
 
     /**
-     * Widen to fp32, apply, narrow through the CPU-matching unaccel twin.
-     * @brief Scalar unary apply (fp16/bf16, fp32 compute).
+     * Widen -> FP32, apply, narrow through the CPU-matching unaccel twin.
+     * @brief Scalar unary apply (FP16/BF16, FP32 compute).
      */
     template<typename H, ElementwiseUnaryOp Op>
     __device__ __forceinline__ H dev_apply_unary_half(const H v) {
@@ -517,7 +512,7 @@ namespace BeanTensor::Tensors::detail::elementwise_kernels {
 
     /**
      * Per-lane widen/apply/narrow, repack on store.
-     * @brief Scalar unary apply (fp16x2/bf16x2, per-lane fp32 compute).
+     * @brief Scalar unary apply (FP16x2/BF16x2, per-lane FP32 compute).
      */
     template<typename P, ElementwiseUnaryOp Op>
     __device__ __forceinline__ P dev_apply_unary_packed(const P& v) {

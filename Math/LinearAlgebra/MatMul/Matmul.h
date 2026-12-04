@@ -1,9 +1,9 @@
 /**
  * @file Matmul.h
  * @author GreenBean
- * @brief Entry point for matmul (cpu vs gpu)
- * @version 0.1
- * @date 2026-10-18
+ * @brief Entry point for matmul (CPU vs GPU).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

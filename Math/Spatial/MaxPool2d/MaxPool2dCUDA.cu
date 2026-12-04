@@ -2,9 +2,8 @@
  * @file MaxPool2dCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for MaxPool2d forward/backward.
- * Divergent twin of Math/Spatial/MaxPool2d/MaxPool2dHIP.cpp.
- * @version 0.1
- * @date 2026-10-28
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <climits>

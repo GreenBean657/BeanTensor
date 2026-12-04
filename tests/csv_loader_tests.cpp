@@ -1,16 +1,17 @@
 /**
  * @file csv_loader_tests.cpp
  * @author GreenBean
- * @brief CSV dataset-loading tests - framework-free assertion suite. Covers
- * the parsing contract end to end: header on/off/auto, delimiter inference
+ * @brief CSV dataset-loading tests - framework-free assertion suite.
+ *
+ * Covers the parsing contract end to end: header on/off/auto, delimiter inference
  * and override, numeric and categorical columns, label-name mapping
  * stability, the NaN/empty-cell policy, every named rejection (missing
  * file, empty file, ragged rows, non-numeric cells), dtype selection
  * including integer-kind rejection of fractional values, and a full
  * CSV -> DataLoader -> Linear -> optimizer-step composition proving the
  * loaded pair plugs straight into the training stack.
- * @version 0.2
- * @date 2026-11-10
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

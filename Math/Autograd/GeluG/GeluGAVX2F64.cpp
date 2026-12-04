@@ -1,17 +1,14 @@
 /**
  * @file GeluGAVX2F64.cpp
  * @author GreenBean
- * @brief AVX2+FMA kernel for GELU backward (fp64 only).
- * Compiled with -mavx2 -mfma -mf16c; execution is gated at runtime via
- * gelu_g_avx2_available().
- * @internal Split from GeluGAVX2.cpp so this TU can carry -ffp-contract=off
- * (the f64 tier is bit-compared against the scalar exact-lane reference in
- * tests/gelu_tests.cpp, and FMA contraction breaks that across compilers)
- * while the fp32 kernels keep full FMA codegen in the unpinned TU. Do not
- * merge this file back into its fp32 sibling: the separate translation unit
- * IS the fix.
- * @version 0.1
- * @date 2026-12-02
+ * @brief AVX2+FMA kernel for GELU backward (FP64 only).
+ * @internal
+ * Split from the FP32 sibling: FMA contraction breaks bit-parity with
+ * the scalar reference (tests/gelu_tests.cpp) across compilers, so the
+ * FP64 kernels live in their own translation unit. Do not merge the two.
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <immintrin.h>
 
@@ -23,7 +20,7 @@ namespace BeanTensor::Math::Autograd {
     /**
      * Computes dx[i] = dy[i] * gelu'(x[i]) over [begin, end), 4 lanes per step.
      * The tail runs scalar.  Uses the exact std::erf derivative backend.
-     * @brief AVX2 range GELU backward (fp64).
+     * @brief AVX2 range GELU backward (FP64).
      * @param dx Output gradient buffer.
      * @param x Forward input buffer.
      * @param dy Upstream gradient buffer.

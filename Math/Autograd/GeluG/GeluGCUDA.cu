@@ -2,12 +2,8 @@
  * @file GeluGCUDA.cu
  * @author GreenBean
  * @brief CUDA backend for the gelu_g op (GELU backward dx = dy * gelu'(x)).
- * Divergent twin of Math/Autograd/GeluG/GeluGHIP.cpp — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same fp32/fp64 compute widths, same RNE narrowing,
- * same NaN/Inf contract.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #if defined(USE_CUDA)
 #include <cstdint>
@@ -29,8 +25,8 @@ namespace BeanTensor::Tensors::detail {
 
     namespace {
         /**
-         * dx[i] = dy[i] * gelu'(x[i]).  float16/bfloat16 compare and compute in
-         * fp32; packed dtypes per lane.  Launched as grid_for(numel) blocks of
+         * dx[i] = dy[i] * gelu'(x[i]).  FP16/BF16 compare and compute in
+         * FP32; packed dtypes per lane.  Launched as grid_for(numel) blocks of
          * BT_GPU_THREADS threads, grid-stride over numel.
          * @brief GELU backward kernel (float kinds).
          * @param x Forward input of the GELU, numel elements.

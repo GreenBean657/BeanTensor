@@ -4,8 +4,8 @@
  * @brief Shared scalar/packed lane helpers, threaded reduction launcher, and
  * function-pointer typedefs used by the optimization op (sgd_update).
  * Header-only: everything here is a template or inline.
- * @version 0.2
- * @date 2026-10-25
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -24,9 +24,9 @@
 namespace BeanTensor::Tensors::detail::optimization_shared {
     /**
      * Routes through the unaccel conversion pathway; conversion flags are not tracked.
-     * @brief Widen one fp16/bf16 lane to fp32.
+     * @brief Widen one FP16/BF16 lane into FP32.
      * @param v Half-precision lane.
-     * @return The lane value as fp32.
+     * @return The lane value as FP32.
      */
     template<typename H> requires (std::is_same_v<H, float16_t> || std::is_same_v<H, bfloat16_t>)
     [[nodiscard]] float32_t widen_lane(const H& v) {
@@ -39,7 +39,7 @@ namespace BeanTensor::Tensors::detail::optimization_shared {
 
     /**
      * Routes through the unaccel conversion pathway; untracked, PERMISSIVE clamp method.
-     * @brief Narrow one fp32 accumulator to fp16/bf16 (RNE).
+     * @brief Narrow one FP32 accumulator into FP16/BF16 (RNE).
      * @param v FP32 accumulator.
      * @return The value rounded to the half-precision lane type.
      */
@@ -96,8 +96,8 @@ namespace BeanTensor::Tensors::detail::optimization_shared {
     }
 
     /**
-     * @brief Signed low lane of an int4x2 byte (bits[3:0], sign-extended).
-     * @param v Packed int4x2 byte.
+     * @brief Signed low lane of an INT4x2 byte (bits[3:0], sign-extended).
+     * @param v Packed INT4x2 byte.
      * @return Lane value in [-8, 7].
      */
     [[nodiscard]] inline int8_t i4_lane_lo(const int4x2_t v) {
@@ -106,8 +106,8 @@ namespace BeanTensor::Tensors::detail::optimization_shared {
     }
 
     /**
-     * @brief Signed high lane of an int4x2 byte (bits[7:4], sign-extended).
-     * @param v Packed int4x2 byte.
+     * @brief Signed high lane of an INT4x2 byte (bits[7:4], sign-extended).
+     * @param v Packed INT4x2 byte.
      * @return Lane value in [-8, 7].
      */
     [[nodiscard]] inline int8_t i4_lane_hi(const int4x2_t v) {
@@ -117,10 +117,10 @@ namespace BeanTensor::Tensors::detail::optimization_shared {
 
     /**
      * Each lane keeps only its low 4 bits, so out-of-range values wrap mod 16.
-     * @brief Pack two signed lanes into an int4x2 byte.
+     * @brief Pack two signed lanes into an INT4x2 byte.
      * @param lo Low lane value.
      * @param hi High lane value.
-     * @return The packed int4x2 byte.
+     * @return The packed INT4x2 byte.
      */
     [[nodiscard]] inline int4x2_t i4_pack(const int8_t lo, const int8_t hi) {
         const auto lo_bits = static_cast<uint8_t>(lo) & 0x0Fu;

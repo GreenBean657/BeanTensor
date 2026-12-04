@@ -2,12 +2,13 @@
  * @file tensor_dtype_guard_tests.cpp
  * @author GreenBean
  * @brief Tensor::set / Tensor::at dtype guard tests - framework-free assertion suite.
+ *
  * Covers the DTypeOf mapping (compile-time rejection of unmapped types), exact
  * round trips for every mapped element type, same-size and different-size
  * mismatches (rejected with MismatchedDTypes, nothing written), and the
  * untouched contents after a rejected write.
- * @version 0.1
- * @date 2026-10-23
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cstddef>
 #include <cstring>

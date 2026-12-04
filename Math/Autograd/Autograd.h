@@ -1,17 +1,16 @@
 /**
  * @file Autograd.h
  * @author GreenBean
- * @brief Entry point for the autograd backward ops (cpu vs gpu): gemm_g,
- * bias_add_g, relu_g, softmax_ce_g, sum_g, mean_g, batch_norm_g, the
- * elementwise add/sub/mul/div/pow (tensor-tensor and tensor-scalar) and
- * exp/log backward nodes, and the indexing/view backward nodes
- * (index_select, gather, cat, slice — reshape reuses FlattenG),
+ * @brief Entry point for the autograd backward ops (CPU vs GPU).
+ * Aggregates the per-op node entry points (gemm_g, bias_add_g,
+ * relu_g, softmax_ce_g, sum_g, mean_g, batch_norm_g, the elementwise
+ * add/sub/mul/div/pow and exp/log nodes, and the indexing/view nodes)
  * plus the shared gradient plumbing (grad accumulation, last-two-dims
- * transpose for GEMM backward, broadcast gradient reduction for elementwise
- * backward). The *_g_node functions match Node::_backward_fn's signature and
- * are what the forward ops store when they wire the computation graph.
- * @version 0.8
- * @date 2026-11-14
+ * transpose for GEMM backward, broadcast gradient reduction). The
+ * *_g_node functions match Node::_backward_fn's signature and are what
+ * the forward ops store when they wire the computation graph.
+ * @version 0.8.1
+ * @date 2026-12-03
  */
 #pragma once
 

@@ -3,9 +3,8 @@
  * @author GreenBean
  * @brief Shared helpers for the indexing ops (index_select, gather, cat):
  * integer-index dtype gate, bounds-checked index reads, and shape-span products.
- * Header-only: everything here is a template or inline.
- * @version 0.1
- * @date 2026-10-22
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -19,7 +18,7 @@
 namespace BeanTensor::Tensors::detail::indexing_shared {
 
     /**
-     * The plain integer dtypes (int4x2 excluded: nibble lanes are not valid indices here).
+     * The plain integer dtypes (INT4x2 excluded: nibble lanes are not valid indices here).
      * @brief Is dt an integer dtype usable as an index tensor?
      * @param dt DType to check.
      * @return True for Int8..Int64 and UInt8..UInt64.
@@ -56,7 +55,7 @@ namespace BeanTensor::Tensors::detail::indexing_shared {
             }
         }
         // v >= 0 on the signed path (negatives threw above), so the unsigned
-        // twin preserves the value on the way to the uint64 comparison.
+        // twin preserves the value on the way to the UINT64 comparison.
         const auto u = static_cast<uint64_t>(static_cast<std::make_unsigned_t<T>>(v));
         if (u >= extent) {
             throw ErrorHandling::IndexOutOfRange();

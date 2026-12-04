@@ -2,12 +2,8 @@
  * @file MinHIP.cpp
  * @author GreenBean
  * @brief HIP backend for the min op.
- * Divergent twin of Math/Reductions/Min/MinCUDA.cu — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same NaN-propagating combine (canonical quiet NaN),
- * same -0.0 tie canonicalization, same per-lane rules for the packed dtypes.
- * @version 0.2
- * @date 2026-10-25
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -61,7 +57,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * @brief Is an accumulator float exactly +/-0.0? (bit test, no float ==)
          * @param v Value to test.
-         * @return T/F - the magnitude bits are all zero.
+         * @return True when the magnitude bits are all zero.
          */
         __device__ __forceinline__ bool dev_is_zero(const float32_t v) {
             return (__builtin_bit_cast(uint32_t, v) & UINT32_C(0x7FFFFFFF)) == 0u;
@@ -69,7 +65,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * @brief Is an accumulator float exactly +/-0.0? (bit test, no float ==)
          * @param v Value to test.
-         * @return T/F - the magnitude bits are all zero.
+         * @return True when the magnitude bits are all zero.
          */
         __device__ __forceinline__ bool dev_is_zero(const float64_t v) {
             return (__builtin_bit_cast(uint64_t, v) & UINT64_C(0x7FFFFFFFFFFFFFFF)) == 0u;
@@ -101,7 +97,7 @@ namespace BeanTensor::Tensors::detail {
         }
         /**
          * Per-lane independent combine; the per-lane winners may come from different elements.
-         * @brief Combine two per-lane fp32 accumulators, min semantics.
+         * @brief Combine two per-lane FP32 accumulators, min semantics.
          * @param a Left accumulator pair.
          * @param b Right accumulator pair.
          * @return Lane-wise winning pair.
@@ -110,7 +106,7 @@ namespace BeanTensor::Tensors::detail {
             return make_float2(dev_min_combine(a.x, b.x), dev_min_combine(a.y, b.y));
         }
         /**
-         * @brief Combine two int64 accumulators, min semantics.
+         * @brief Combine two INT64 accumulators, min semantics.
          * @param a Left accumulator.
          * @param b Right accumulator.
          * @return The winning accumulator.
@@ -119,7 +115,7 @@ namespace BeanTensor::Tensors::detail {
             return b < a ? b : a;
         }
         /**
-         * @brief Combine two uint64 accumulators, min semantics.
+         * @brief Combine two UINT64 accumulators, min semantics.
          * @param a Left accumulator.
          * @param b Right accumulator.
          * @return The winning accumulator.
@@ -128,7 +124,7 @@ namespace BeanTensor::Tensors::detail {
             return b < a ? b : a;
         }
         /**
-         * @brief Combine two int4x2 lane-pair accumulators, per-lane signed min.
+         * @brief Combine two INT4x2 lane-pair accumulators, per-lane signed min.
          * @param a Left accumulator pair.
          * @param b Right accumulator pair.
          * @return Lane-wise winning pair.
@@ -162,31 +158,31 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief Element to accumulator (fp32 passthrough).
+         * @brief Element -> accumulator (FP32 passthrough).
          * @param v Element.
          * @return Accumulator value.
          */
         __device__ __forceinline__ float32_t to_acc(const float32_t v) { return v; }
         /**
-         * @brief Element to accumulator (fp64 passthrough).
+         * @brief Element -> accumulator (FP64 passthrough).
          * @param v Element.
          * @return Accumulator value.
          */
         __device__ __forceinline__ float64_t to_acc(const float64_t v) { return v; }
         /**
-         * @brief Element to accumulator (fp16 -> fp32, exact).
+         * @brief Element -> accumulator (FP16 -> FP32, exact).
          * @param v Element.
          * @return Accumulator value.
          */
         __device__ __forceinline__ float32_t to_acc(const float16_t v) { return __half2float(v); }
         /**
-         * @brief Element to accumulator (bf16 -> fp32, exact).
+         * @brief Element -> accumulator (BF16 -> FP32, exact).
          * @param v Element.
          * @return Accumulator value.
          */
         __device__ __forceinline__ float32_t to_acc(const bfloat16_t v) { return __bfloat162float(v); }
         /**
-         * @brief Element to accumulator lanes (fp16x2 -> float2, exact per lane).
+         * @brief Element -> accumulator lanes (FP16x2 -> float2, exact per lane).
          * @param v Packed element.
          * @return Accumulator pair {lo, hi}.
          */
@@ -194,7 +190,7 @@ namespace BeanTensor::Tensors::detail {
             return make_float2(__half2float(__low2half(v)), __half2float(__high2half(v)));
         }
         /**
-         * @brief Element to accumulator lanes (bf16x2 -> float2, exact per lane).
+         * @brief Element -> accumulator lanes (BF16x2 -> float2, exact per lane).
          * @param v Packed element.
          * @return Accumulator pair {lo, hi}.
          */
@@ -202,7 +198,7 @@ namespace BeanTensor::Tensors::detail {
             return make_float2(__bfloat162float(__low2bfloat16(v)), __bfloat162float(__high2bfloat16(v)));
         }
         /**
-         * @brief Element to accumulator lanes (int4x2 -> signed lane pair).
+         * @brief Element -> accumulator lanes (INT4x2 -> signed lane pair).
          * @param v Packed element.
          * @return Accumulator pair {lo, hi}.
          */
@@ -210,14 +206,14 @@ namespace BeanTensor::Tensors::detail {
             return make_int2(dev_i4_lo(v), dev_i4_hi(v));
         }
         /**
-         * @brief Element to accumulator (signed integers -> int64, exact).
+         * @brief Element -> accumulator (signed integers -> INT64, exact).
          * @param v Element.
          * @return Accumulator value.
          */
         template<typename T> requires (std::is_integral_v<T> && std::is_signed_v<T>)
         __device__ __forceinline__ int64_t to_acc(const T v) { return static_cast<int64_t>(v); }
         /**
-         * @brief Element to accumulator (unsigned integers -> uint64, exact).
+         * @brief Element -> accumulator (unsigned integers -> UINT64, exact).
          * @param v Element.
          * @return Accumulator value.
          */
@@ -225,7 +221,9 @@ namespace BeanTensor::Tensors::detail {
         __device__ __forceinline__ uint64_t to_acc(const T v) { return static_cast<uint64_t>(v); }
 
         /**
+         * @internal
          * Grid-stride per-thread best, shared-memory tree combine per block, one partial per block.
+         * @endinternal
          * @note Stage 1 of the two-stage min.
          * @brief Min partial kernel (all dtypes).
          * @param data Input elements.
@@ -257,7 +255,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * The accumulator holds the widened winning element, so narrowing is exact for the
-         * non-NaN result (fp16/bf16 RNE, per-lane for packed, truncation for integers); a NaN
+         * non-NaN result (FP16/BF16 RNE, per-lane for packed, truncation for integers); a NaN
          * accumulator narrows to the canonical lane NaN, matching the CPU backend.
          * @brief Store the winning value into out[0].
          * @param out Output element.
@@ -283,7 +281,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Single block reduces the per-block partials and writes the winning value to out[0].
+         * @endinternal
          * @note Stage 2 of the two-stage min.
          * @brief Min finalize kernel.
          * @param partials Per-block accumulators from min_partial_kernel.
@@ -312,7 +312,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Scratch is worker-local alloc/free; the free syncs the default stream, so the result is complete in out before the worker returns.
+         * @endinternal
          * @brief Host-side two-stage min.
          * @param data Input elements.
          * @param numel Element count.
@@ -349,8 +351,10 @@ namespace BeanTensor::Tensors::detail {
         const auto dtype = t.dtype;
         const auto numel = t.numel;
         /**
+         * @internal
          * Raw pointers are captured by value: the future lands on the tensors, so buffer teardown
          * always drains this worker first. Dispatches on dtype to the typed host launcher.
+         * @endinternal
          * @brief Pool worker for the GPU min reduction.
          * @note Lambda subcall. Self-execution prohibited.
          */

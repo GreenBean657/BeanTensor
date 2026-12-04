@@ -2,11 +2,8 @@
  * @file ArgmaxHIP.cpp
  * @author GreenBean
  * @brief HIP backend for the argmax op.
- * Divergent twin of Math/Reductions/Argmax/ArgmaxCUDA.cu — the two backends are
- * written separately per project rule (no HIP-only unification), but must stay
- * behaviorally identical: same NaN-wins argmax rule.
- * @version 0.4
- * @date 2026-10-25
+ * @version 0.4.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -28,7 +25,9 @@ namespace BeanTensor::Tensors::detail {
 
     namespace {
         /**
+         * @internal
          * idx == UINT64_MAX means "empty" (no element seen yet).
+         * @endinternal
          * @brief (key, flat index) pair for argmax reductions.
          */
         template<typename K>
@@ -42,7 +41,7 @@ namespace BeanTensor::Tensors::detail {
          * @brief Is the candidate scalar key better than the incumbent?
          * @param cand Candidate key.
          * @param best Incumbent key.
-         * @return T/F - the candidate should replace the incumbent.
+         * @return True when the candidate should replace the incumbent.
          */
         __device__ __forceinline__ bool dev_key_better(const float64_t cand, const float64_t best) {
             if (isnan(cand)) {
@@ -53,24 +52,24 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Floats use the NaN-wins rule.
-         * @brief Does the candidate strictly beat the incumbent? (fp64 key)
+         * @brief Does the candidate strictly beat the incumbent? (FP64 key)
          * @param c Candidate key.
          * @param b Incumbent key.
-         * @return T/F - the candidate is strictly better.
+         * @return True when the candidate is strictly better.
          */
         __device__ __forceinline__ bool vi_better(const float64_t c, const float64_t b) { return dev_key_better(c, b); }
         /**
-         * @brief Does the candidate strictly beat the incumbent? (int64 key)
+         * @brief Does the candidate strictly beat the incumbent? (INT64 key)
          * @param c Candidate key.
          * @param b Incumbent key.
-         * @return T/F - the candidate is strictly better.
+         * @return True when the candidate is strictly better.
          */
         __device__ __forceinline__ bool vi_better(const int64_t c, const int64_t b) { return c > b; }
         /**
-         * @brief Does the candidate strictly beat the incumbent? (uint64 key)
+         * @brief Does the candidate strictly beat the incumbent? (UINT64 key)
          * @param c Candidate key.
          * @param b Incumbent key.
-         * @return T/F - the candidate is strictly better.
+         * @return True when the candidate is strictly better.
          */
         __device__ __forceinline__ bool vi_better(const uint64_t c, const uint64_t b) { return c > b; }
         /**
@@ -78,7 +77,7 @@ namespace BeanTensor::Tensors::detail {
          * @brief Does the candidate strictly beat the incumbent? (packed float pair key)
          * @param c Candidate key.
          * @param b Incumbent key.
-         * @return T/F - the candidate is strictly better.
+         * @return True when the candidate is strictly better.
          */
         __device__ __forceinline__ bool vi_better(const float2 c, const float2 b) {
             // Widen once, explicitly: the implicit float -> float64 promotion at the call sites trips -Werror=double-promotion.
@@ -96,10 +95,10 @@ namespace BeanTensor::Tensors::detail {
         }
         /**
          * Compares lexicographically (lo, then hi).
-         * @brief Does the candidate strictly beat the incumbent? (int4x2 lane pair key)
+         * @brief Does the candidate strictly beat the incumbent? (INT4x2 lane pair key)
          * @param c Candidate key.
          * @param b Incumbent key.
-         * @return T/F - the candidate is strictly better.
+         * @return True when the candidate is strictly better.
          */
         __device__ __forceinline__ bool vi_better(const int2 c, const int2 b) {
             if (c.x != b.x) {
@@ -112,7 +111,7 @@ namespace BeanTensor::Tensors::detail {
          * @brief Key equality without float ==: neither strictly beats the other.
          * @param a Left key.
          * @param b Right key.
-         * @return T/F - the keys tie.
+         * @return True when the keys tie.
          */
         template<typename K>
         __device__ __forceinline__ bool vi_eq(const K& a, const K& b) {
@@ -141,32 +140,32 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Floats widen to fp64 (exact), packed dtypes to a lane pair, ints to int64/uint64.
-         * @brief Element to argmax key (fp32).
+         * Floats widen to FP64 (exact), packed dtypes -> a lane pair, ints -> INT64/UINT64.
+         * @brief Element -> argmax key (FP32).
          * @param v Element.
          * @return Argmax key.
          */
         __device__ __forceinline__ float64_t to_key(const float32_t v) { return static_cast<float64_t>(v); }
         /**
-         * @brief Element to argmax key (fp64).
+         * @brief Element -> argmax key (FP64).
          * @param v Element.
          * @return Argmax key.
          */
         __device__ __forceinline__ float64_t to_key(const float64_t v) { return v; }
         /**
-         * @brief Element to argmax key (fp16, widened exactly).
+         * @brief Element -> argmax key (FP16, widened exactly).
          * @param v Element.
          * @return Argmax key.
          */
         __device__ __forceinline__ float64_t to_key(const float16_t v) { return static_cast<float64_t>(__half2float(v)); }
         /**
-         * @brief Element to argmax key (bf16, widened exactly).
+         * @brief Element -> argmax key (BF16, widened exactly).
          * @param v Element.
          * @return Argmax key.
          */
         __device__ __forceinline__ float64_t to_key(const bfloat16_t v) { return static_cast<float64_t>(__bfloat162float(v)); }
         /**
-         * @brief Element to argmax key (fp16x2 -> lane pair).
+         * @brief Element -> argmax key (FP16x2 -> lane pair).
          * @param v Element.
          * @return Argmax key {lo, hi}.
          */
@@ -174,7 +173,7 @@ namespace BeanTensor::Tensors::detail {
             return make_float2(__half2float(__low2half(v)), __half2float(__high2half(v)));
         }
         /**
-         * @brief Element to argmax key (bf16x2 -> lane pair).
+         * @brief Element -> argmax key (BF16x2 -> lane pair).
          * @param v Element.
          * @return Argmax key {lo, hi}.
          */
@@ -182,7 +181,7 @@ namespace BeanTensor::Tensors::detail {
             return make_float2(__bfloat162float(__low2bfloat16(v)), __bfloat162float(__high2bfloat16(v)));
         }
         /**
-         * @brief Element to argmax key (int4x2 -> signed lane pair).
+         * @brief Element -> argmax key (INT4x2 -> signed lane pair).
          * @param v Element.
          * @return Argmax key {lo, hi}.
          */
@@ -190,14 +189,14 @@ namespace BeanTensor::Tensors::detail {
             return make_int2(dev_i4_lo(v), dev_i4_hi(v));
         }
         /**
-         * @brief Element to argmax key (signed integers -> int64).
+         * @brief Element -> argmax key (signed integers -> INT64).
          * @param v Element.
          * @return Argmax key.
          */
         template<typename T> requires (std::is_integral_v<T> && std::is_signed_v<T>)
         __device__ __forceinline__ int64_t to_key(const T v) { return static_cast<int64_t>(v); }
         /**
-         * @brief Element to argmax key (unsigned integers -> uint64).
+         * @brief Element -> argmax key (unsigned integers -> UINT64).
          * @param v Element.
          * @return Argmax key.
          */
@@ -205,7 +204,9 @@ namespace BeanTensor::Tensors::detail {
         __device__ __forceinline__ uint64_t to_key(const T v) { return static_cast<uint64_t>(v); }
 
         /**
+         * @internal
          * Paired with the empty sentinel, never compared against.
+         * @endinternal
          * @brief Zero key of an argmax key type.
          * @return Zero-initialized key.
          */
@@ -221,7 +222,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Grid-stride per-thread best, shared-memory tree combine per block, one ValIdx partial per block.
+         * @endinternal
          * @note Stage 1 of the two-stage argmax.
          * @brief Argmax partial kernel (all dtypes).
          * @param data Input elements.
@@ -252,7 +255,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Single block combines the per-block partials and writes the winning flat index to result.
+         * @endinternal
          * @note Stage 2 of the two-stage argmax.
          * @brief Argmax finalize kernel.
          * @param partials Per-block ValIdx from argmax_partial_kernel.
@@ -281,8 +286,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * The D2H memcpy syncs the stream, so *out_host is final before the worker returns.
          * numel == 0 never reaches here (Tensor::argmax throws first).
+         * @endinternal
          * @brief Host-side two-stage argmax.
          * @param data Input elements.
          * @param numel Element count.
@@ -309,12 +316,14 @@ namespace BeanTensor::Tensors::detail {
         // --------------------------- axis argmax kernel ---------------------------
 
         /**
+         * @internal
          * One thread per output position (grid-stride); each scans the reduced axis and writes
          * the winning axis index. vi_combine keeps the lower index on ties, matching the CPU
          * first-max-wins rule; NaN-wins rides on vi_better.
+         * @endinternal
          * @brief Axis argmax kernel (all dtypes).
          * @param data Input elements.
-         * @param out Output int64 indices, out_numel elements.
+         * @param out Output INT64 indices, out_numel elements.
          * @param out_numel Output element count.
          * @param axis_len Length of the reduced axis.
          * @param inner Stride of the reduced axis (product of the trailing dims).
@@ -337,7 +346,7 @@ namespace BeanTensor::Tensors::detail {
          * Skips the launch for empty outputs; the kernel is asynchronous, the caller syncs.
          * @brief Host-side axis argmax launch.
          * @param data Input elements.
-         * @param out Output int64 indices.
+         * @param out Output INT64 indices.
          * @param out_numel Output element count.
          * @param axis_len Length of the reduced axis.
          * @param inner Stride of the reduced axis.
@@ -366,8 +375,10 @@ namespace BeanTensor::Tensors::detail {
         const auto numel = t.numel;
         const auto res = std::make_shared<uint64_t>(0);
         /**
+         * @internal
          * Raw pointers are captured by value: the future lands on the tensors, so buffer teardown
          * always drains this worker first. Dispatches on dtype to the typed host launcher.
+         * @endinternal
          * @brief Pool worker for the GPU argmax reduction.
          * @note Lambda subcall. Self-execution prohibited.
          */
@@ -406,9 +417,9 @@ namespace BeanTensor::Tensors::detail {
     /**
      * Queues one pool worker that dispatches on dtype and launches the axis argmax kernel. The
      * future lands on both tensors so teardown drains it.
-     * @brief GPU argmax along one axis, written as int64 indices into the output tensor.
+     * @brief GPU argmax along one axis, written as INT64 indices into the output tensor.
      * @param t Input tensor, GPU resident, contiguous.
-     * @param out Output tensor (input shape minus the axis), Int64 dtype, GPU resident.
+     * @param out Output tensor (input shape minus the axis), INT64 dtype, GPU resident.
      * @param axis Axis to reduce.
      * @note Throws DirectFunctionCallOnWrongDataSource when any tensor is not on the GPU.
      */
@@ -424,8 +435,10 @@ namespace BeanTensor::Tensors::detail {
         const auto inner = t.dims[axis];
         const auto out_numel = out.numel;
         /**
+         * @internal
          * Raw pointers are captured by value: the future lands on the tensors, so buffer teardown
          * always drains this worker first. Dispatches on dtype to the typed host launcher.
+         * @endinternal
          * @brief Pool worker for the GPU axis argmax.
          * @note Lambda subcall. Self-execution prohibited.
          */

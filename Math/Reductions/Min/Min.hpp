@@ -1,9 +1,9 @@
 /**
  * @file Min.hpp
  * @author GreenBean
- * @brief CPU only build fall back for min - throws and does nothing else.
- * @version 0.1
- * @date 2026-10-25
+ * @brief CPU-only build fallback for Min.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

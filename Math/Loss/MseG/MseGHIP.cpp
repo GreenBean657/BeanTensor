@@ -2,12 +2,8 @@
  * @file MseGHIP.cpp
  * @author GreenBean
  * @brief HIP/ROCm backend for the mse_g op (mse backward).
- * Divergent twin of Math/Loss/MseG/MseGCUDA.cu — the two backends are
- * written separately per project rule (no HIP-only unification), but must
- * stay behaviorally identical: same fp32/fp64 compute widths, same RNE
- * narrowing, same NaN handling.
- * @version 0.2
- * @date 2026-10-26
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -28,7 +24,7 @@ namespace BeanTensor::Tensors::detail {
     namespace {
         /**
          * Packed dtypes read the low lane (the forward store duplicates the
-         * mean into both lanes); int4x2 reads the low nibble.
+         * mean into both lanes); INT4x2 reads the low nibble.
          * @brief Widen the scalar dloss gradient element to the accumulator.
          * @param g Pointer to the scalar upstream gradient (element 0 is read).
          * @return The upstream gradient widened to Acc.
@@ -56,7 +52,7 @@ namespace BeanTensor::Tensors::detail {
          * NaN becomes 0 (no integer NaN), then the value is clamped to [lo, hi].
          * The truncation toward zero happens in the caller's integer cast.
          * @brief Integer narrowing of one gradient value (NaN -> 0, clamp).
-         * @param v Gradient value in fp64.
+         * @param v Gradient value in FP64.
          * @param lo Lowest representable integer value.
          * @param hi Highest representable integer value.
          * @return Clamped value, ready for the integer cast.
@@ -77,8 +73,8 @@ namespace BeanTensor::Tensors::detail {
         /**
          * Per-nibble gradient narrowed to the signed nibble range: NaN -> 0,
          * clamp to [-8, 7], truncate toward zero.
-         * @brief Narrow one int4 mse_g lane.
-         * @param v Gradient value in fp64.
+         * @brief Narrow one INT4 mse_g lane.
+         * @param v Gradient value in FP64.
          * @return The lane value in [-8, 7].
          */
         __device__ __forceinline__ int8_t mse_g_i4_lane(const float64_t v) {
@@ -87,7 +83,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Narrow one gradient value into a non-packed operand element: floats
-         * pass (fp16 RNE, bf16 RNE with the CPU-matching flush), integers
+         * pass (FP16 RNE, BF16 RNE with the CPU-matching flush), integers
          * clamp/truncate (NaN -> 0).
          * @brief Store one mse_g gradient element.
          * @param v Gradient value in the accumulator width.
@@ -111,7 +107,7 @@ namespace BeanTensor::Tensors::detail {
         /**
          * dpred_i = 2 * (p_i - t_i) / n_logical * dloss, grid-stride over the
          * storage elements. Packed dtypes write both lanes per element;
-         * int4x2 clamps each nibble to [-8, 7]. lo/hi carry the integer dtype
+         * INT4x2 clamps each nibble to [-8, 7]. lo/hi carry the integer dtype
          * bounds and are ignored for float kinds. The scale is formed per
          * thread exactly like the CPU driver: (2 * dloss) / n_logical in Acc.
          * @brief mse backward elementwise kernel (all dtypes).
@@ -121,7 +117,7 @@ namespace BeanTensor::Tensors::detail {
          * @param out Output gradient, same shape/dtype as p.
          * @param lo Lowest integer value of T (unused for float T).
          * @param hi Highest integer value of T (unused for float T).
-         * @param n_logical Logical element count (2 * numel for packed/int4x2).
+         * @param n_logical Logical element count (2 * numel for packed/INT4x2).
          * @param numel Storage element count.
          */
         template<typename T, typename Acc>
@@ -165,7 +161,7 @@ namespace BeanTensor::Tensors::detail {
          * @param t Forward targets, already offset.
          * @param dloss Scalar upstream gradient, already offset.
          * @param out Output gradient, already offset.
-         * @param n_logical Logical element count (2 * numel for packed/int4x2).
+         * @param n_logical Logical element count (2 * numel for packed/INT4x2).
          * @param numel Storage element count.
          */
         template<typename T, typename Acc>

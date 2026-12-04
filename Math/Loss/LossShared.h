@@ -3,13 +3,9 @@
  * @author GreenBean
  * @brief Shared threaded reduction launchers, the mean-narrowing store, and
  * function-pointer typedefs used by the loss ops (mse forward and backward).
- * The scalar/packed lane helpers (widen_lane, narrow_lane, lane_lo/hi,
- * pack_lanes, the i4 lane helpers, packed_lane_t, drain) are NOT duplicated
- * here: LossShared re-exports the canonical copies from
- * Math/Optimization/OptimizationShared.h, so a loss narrowing can never drift
- * from the project's single conversion pathway. Header-only.
- * @version 0.1.3
- * @date 2026-10-26
+ * Header-only.
+ * @version 0.1.4
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -47,11 +43,11 @@ namespace BeanTensor::Tensors::detail::loss_shared {
      * duplicate the scalar mean into both lanes (the loss is a single scalar;
      * this matches softmax_ce's store_mean contract). Integers clamp to the
      * dtype range and truncate toward zero; a NaN mean stores 0 (there is no
-     * integer NaN). int4x2 clamps to the signed nibble range [-8, 7].
+     * integer NaN). INT4x2 clamps to the signed nibble range [-8, 7].
      * @brief Store a narrowed mean loss into a single output element.
      * @param out_dtype Dtype of the output element.
      * @param out_data Base pointer of the output element.
-     * @param mean Mean loss in fp64 (already divided by the element count).
+     * @param mean Mean loss in FP64 (already divided by the element count).
      */
     inline void store_loss_mean(const DataTypes::DType out_dtype, void* const out_data, const float64_t mean) {
         using DType = DataTypes::DType;
@@ -86,7 +82,7 @@ namespace BeanTensor::Tensors::detail::loss_shared {
             }
             default: {
                 /**
-                 * Maps NaN to 0, clamps the mean to I's range, truncates toward zero and stores.
+                 * Maps NaN -> 0, clamps the mean to I's range, truncates toward zero and stores.
                  * @brief Store the mean loss as integer type I.
                  * @param p Output element.
                  * @note Lambda subcall. Self-execution prohibited.
@@ -99,7 +95,7 @@ namespace BeanTensor::Tensors::detail::loss_shared {
                     const auto lo = static_cast<float64_t>(std::numeric_limits<I>::lowest());
                     const auto hi = static_cast<float64_t>(std::numeric_limits<I>::max());
                     // Write the limits directly on clamp: for 64-bit dtypes hi rounds
-                    // UP to 2^63 / 2^64 in fp64, so casting hi back would be UB.
+                    // UP to 2^63 / 2^64 in FP64, so casting hi back would be UB.
                     if (v <= lo) {
                         *p = std::numeric_limits<I>::lowest();
                     } else if (v >= hi) {

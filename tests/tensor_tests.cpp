@@ -2,10 +2,11 @@
  * @file tensor_tests.cpp
  * @author GreenBean
  * @brief Tensor tests - framework-free assertion suite.
+ *
  * Covers CPU fills, scalar and runtime-gated AVX512/AVX2 conversions, clamp semantics, NaN/Inf flag consistency,
  * printing, clone, and the GPU paths incl. GPU<->CPU conversion parity when a backend and device exist.
- * @version 0.3
- * @date 2026-10-18
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include <atomic>
 #include <bit>

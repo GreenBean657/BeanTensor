@@ -1,16 +1,15 @@
 /**
  * @file PoolMonitor.h
  * @author GreenBean
- * @brief Dependency-free ANSI terminal dashboard for the global CPU thread pool.
- * Renders PoolSnapshot frames (worker grid, statuses, counters, stuck-flagging)
- * to a stream using raw VT100/ANSI escape codes — no ncurses, no external
- * libraries, per the project's zero-dependency rule. The stuck threshold is a
- * purely presentational concern of the dashboard: scheduling never reads it.
- * The renderer is split into a cursor-neutral body (render_pool_body) and the
- * standalone home-prefixed frame (render_dashboard) so composite renderers can
- * place the grid under their own sections.
- * @version 0.3
- * @date 2026-11-19
+ * @brief ANSI terminal dashboard for the global CPU thread pool.
+ * Renders PoolSnapshot frames (worker grid, statuses, counters, stuck flagging)
+ * to a stream using raw VT100/ANSI escape codes. The stuck threshold is purely
+ * presentational; scheduling never reads it. The renderer is split into a
+ * cursor-neutral body (render_pool_body) and the standalone home-prefixed frame
+ * (render_dashboard) so composite renderers can place the grid under their own
+ * sections.
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -50,9 +49,9 @@ namespace BeanTensor::Threading {
     inline constexpr uint64_t default_stuck_threshold_ms = 10'000;
 
     /**
-     * Foreground colors by worker status. Idle is dim, help-waiting is bright
-     * magenta (the "someone is blocked" signal worth spotting at a glance).
-     * @brief Status → color map.
+     * Foreground colors by worker status. Help-waiting is bright magenta, the
+     * "someone is blocked" signal worth spotting at a glance.
+     * @brief Color for each worker status.
      */
     [[nodiscard]] inline const char* status_color(const WorkerStatus status) noexcept {
         switch (status) {
@@ -147,9 +146,7 @@ namespace BeanTensor::Threading {
     /**
      * Renders ONE standalone dashboard frame as a string (pure — no I/O,
      * trivially testable): the cursor-home prefix plus render_pool_body, so a
-     * stream of frames rewrites in place. Byte-identical to the pre-split
-     * renderer; existing consumers (start_pool_monitor, the platform tests)
-     * are unaffected.
+     * stream of frames rewrites in place.
      * @brief Render a single dashboard frame with the home prefix.
      * @param snap The pool snapshot to render.
      * @param stuck_threshold_ms Running-time beyond which a worker cell is flagged.
@@ -215,8 +212,8 @@ namespace BeanTensor::Threading {
     }
 
     /**
-     * RAII handle tying the dashboard lifetime to a scope — the early-return-
-     * safe way to run it for the duration of a demo (see main.cpp).
+     * RAII handle tying the dashboard lifetime to a scope — the
+     * early-return-safe way to run it for the duration of a demo.
      * @brief Scope-bound monitor session.
      */
     class MonitorSession {

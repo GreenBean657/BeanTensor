@@ -1,16 +1,16 @@
 /**
  * @file Lz77.h
  * @author GreenBean
- * @brief From-scratch LZ77 codec for .bt tensor records: greedy matcher with a
- * 64 KiB window and a single-entry 3-byte-prefix hash table. Chosen because
- * the project bans external libraries (zlib is not linkable), and a record
- * codec only needs "smaller on repetitive data, exactly reversible" — not
- * ratio. Token stream: 0x00 + u8 count + literal bytes (runs of 1..255),
+ * @brief LZ77 codec for .bt tensor records. Decompression validates every
+ * byte and the decoded size against the caller's expectation.
+ * @internal
+ * Greedy matcher with a 64 KiB window and a single-entry 3-byte-prefix hash
+ * table. Token stream: 0x00 + u8 count + literal bytes (runs of 1..255),
  * 0x01 + u8 (len-3) + u16 LE offset for matches (len 3..258, offset
- * 1..65535), 0x02 end of stream. Decompression validates every byte and the
- * decoded size against the caller's expectation.
- * @version 0.1
- * @date 2026-11-05
+ * 1..65535), 0x02 end of stream.
+ * @endinternal
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 

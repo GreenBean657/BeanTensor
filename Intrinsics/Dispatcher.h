@@ -2,6 +2,7 @@
  * @file Dispatcher.h
  * @author GreenBean
  * @brief CPU dtype conversion dispatcher; selects the scalar, AVX2 or AVX512 conversion path.
+ * @internal
  * Chunked conversions whose destination fits one CCD's LLC route their pool
  * chunks through submit_to_group so the (cache-resident) destination is written
  * from the submitting thread's CCD group only — cross-CCD writes cost ~8x.
@@ -11,8 +12,9 @@
  * the single place where non-vector lanes get their semantics (the bit-exact-parity
  * invariant: GPU kernels must match the CPU dispatcher, whose scalar reference is
  * scalar_convert).
- * @version 0.4
- * @date 2026-10-25
+ * @endinternal
+ * @version 0.4.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -37,18 +39,19 @@ namespace BeanTensor::Tensors { class Tensor; }
 namespace BeanTensor::Intrinsics::detail {
 
     /**
-     * Runtime feature gate for the conversion dispatcher. Defined in DispatchFeatures.cpp, which is compiled with the full
-     * ISA flag union; Dispatcher.cpp is not, so its scalar fallback can never be emitted with AVX codegen.
      * @brief True when the feature is compiled in and reported by the CPU.
+     * @internal
+     * Defined in DispatchFeatures.cpp so the scalar fallback in Dispatcher.cpp can never
+     * be emitted with AVX codegen.
+     * @endinternal
      * @param feature The feature to test.
      * @return Whether the dispatcher may take the fast path gated on this feature.
      */
     [[nodiscard]] bool dispatch_has_feature(const CPUFeatureSetTypes);
 
     /**
-     * Map a dtype to its lane type: identity for unpacked dtypes, the half type
-     * for packed dtypes (Float16x2 -> Float16, BFloat16x2 -> BFloat16).
-     * @brief Lane type of a (possibly packed) dtype.
+     * @brief Lane type of a (possibly packed) dtype: identity for unpacked dtypes, the
+     * half type for packed dtypes (FP16x2 -> FP16, BF16x2 -> BF16).
      * @tparam T Dtype to inspect.
      */
     template<typename T> struct lane_of { using type = T; };
@@ -57,9 +60,8 @@ namespace BeanTensor::Intrinsics::detail {
     template<typename T> using lane_of_t = lane_of<T>::type;
 
     /**
-     * Extract the low signed 4-bit lane (bits [3:0]) of an Int4x2 byte,
-     * sign-extended to int8.
-     * @brief Low Int4x2 lane.
+     * @brief Extract the low signed 4-bit lane (bits [3:0]) of an INT4x2 byte,
+     * sign-extended to INT8.
      * @param v Packed byte.
      * @return Lane value in [-8, 7].
      */
@@ -69,9 +71,8 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Extract the high signed 4-bit lane (bits [7:4]) of an Int4x2 byte,
-     * sign-extended to int8.
-     * @brief High Int4x2 lane.
+     * @brief Extract the high signed 4-bit lane (bits [7:4]) of an INT4x2 byte,
+     * sign-extended to INT8.
      * @param v Packed byte.
      * @return Lane value in [-8, 7].
      */
@@ -81,9 +82,8 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Pack two signed values into an Int4x2 byte, truncating each to its low
+     * @brief Pack two signed values into an INT4x2 byte, truncating each to its low
      * nibble (lo = bits [3:0], hi = bits [7:4]).
-     * @brief Pack an Int4x2 byte.
      * @param lo Value for the low lane.
      * @param hi Value for the high lane.
      * @return Packed byte.
@@ -95,9 +95,8 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Clamp a signed 8-bit value into the Int4 lane range [-8, 7]. Out-of-range
-     * input sets flag under any non-PERMISSIVE method.
-     * @brief Clamp into the Int4 lane range.
+     * @brief Clamp a signed 8-bit value into the INT4 lane range [-8, 7].
+     * Out-of-range input sets flag under any non-PERMISSIVE method.
      * @param v Value to clamp.
      * @param flag Reference set to true on clamp under a non-PERMISSIVE method.
      * @param method Active ConversionClampMethod.
@@ -120,13 +119,12 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Convert a single scalar (non-packed) value between two dtypes.
-     * @brief Scalar (non-packed) lane conversion.
+     * @brief Convert a single scalar (non-packed) value between two dtypes.
      * @tparam Src Source dtype.
      * @tparam Dst Destination dtype.
      * @param v Value to convert.
      * @param flag Reference set to true if a conversion error the active method cares about occurs.
-     * @param method Active ConversionClampMethod - How should conversion tolerance be handled?
+     * @param method Active ConversionClampMethod.
      * @return Value converted to Dst.
      */
     template<typename Src, typename Dst>
@@ -163,10 +161,10 @@ namespace BeanTensor::Intrinsics::detail {
                              (std::is_integral_v<Src> && std::is_integral_v<Dst>)) {
             return standard2standard<Src, Dst>(v, flag, method);
         } else if constexpr (std::is_integral_v<Src>) {
-            // int -> float: always representable in range.
+            // INT -> FLOAT: always representable in range.
             return static_cast<Dst>(v);
         } else {
-            // float -> int: range-check against the integer bounds.
+            // FLOAT -> INT: range-check against the integer bounds.
             if (std::isnan(v)) {
                 if (method != ConversionClampMethod::PERMISSIVE) flag = true;
                 return Dst{0};
@@ -193,11 +191,10 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Convert a single element between two dtypes, packed-dtype aware.
+     * @brief Convert a single element between two dtypes, packed-dtype aware.
      * @note numel/shape are always preserved: unpacked -> packed duplicates the
      * converted value into both lanes, packed -> unpacked converts the first
      * lane, packed -> packed converts both lanes independently.
-     * @brief Element conversion, packed-dtype aware.
      * @tparam Src Source dtype.
      * @tparam Dst Destination dtype.
      * @param v Value to convert.
@@ -211,18 +208,18 @@ namespace BeanTensor::Intrinsics::detail {
             return v;
         } else if constexpr (std::is_same_v<Src, int4x2_t>) {
             if constexpr (std::is_same_v<Dst, float16x2_t> || std::is_same_v<Dst, bfloat16x2_t>) {
-                // Int4x2 -> packed 16-bit: convert both lanes independently.
+                // INT4x2 -> packed 16-bit: convert both lanes independently.
                 using H = lane_of_t<Dst>;
                 const auto lo_c = static_cast<std::uint16_t>(bit_cast_memcpy<std::uint16_t>(scalar_convert<int8_t, H>(int4_lane_lo(v), flag, method)));
                 const auto hi_c = static_cast<std::uint16_t>(bit_cast_memcpy<std::uint16_t>(scalar_convert<int8_t, H>(int4_lane_hi(v), flag, method)));
                 return bit_cast_memcpy<Dst>(static_cast<std::uint32_t>(lo_c) | (static_cast<std::uint32_t>(hi_c) << 16));
             } else {
-                // Int4x2 -> unpacked: first (lo) lane only.
+                // INT4x2 -> unpacked: first (lo) lane only.
                 return scalar_convert<int8_t, Dst>(int4_lane_lo(v), flag, method);
             }
         } else if constexpr (std::is_same_v<Dst, int4x2_t>) {
             if constexpr (std::is_same_v<Src, float16x2_t> || std::is_same_v<Src, bfloat16x2_t>) {
-                // Packed 16-bit -> Int4x2: convert both lanes independently.
+                // Packed 16-bit -> INT4x2: convert both lanes independently.
                 using H = lane_of_t<Src>;
                 const auto bits = bit_cast_memcpy<std::uint32_t>(v);
                 const H lo = bit_cast_memcpy<H>(static_cast<std::uint16_t>(bits & 0xFFFF));
@@ -231,7 +228,7 @@ namespace BeanTensor::Intrinsics::detail {
                     clamp_int4_lane(scalar_convert<H, int8_t>(lo, flag, method), flag, method),
                     clamp_int4_lane(scalar_convert<H, int8_t>(hi, flag, method), flag, method));
             } else {
-                // Unpacked -> Int4x2: duplicate the clamped value into both lanes.
+                // Unpacked -> INT4x2: duplicate the clamped value into both lanes.
                 const auto c = clamp_int4_lane(scalar_convert<Src, int8_t>(v, flag, method), flag, method);
                 return pack_int4x2(c, c);
             }
@@ -259,11 +256,10 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Convert a contiguous range of elements. Runs on the calling thread.
+     * @brief Convert [begin, end) of src into dst, running on the calling thread.
      * @note Accumulates conversion events into a thread-local flag and performs
      * a single relaxed store to the shared flag on exit — the per-element hot
      * loop never touches shared state.
-     * @brief Convert [begin, end) of src into dst.
      * @tparam Src Source dtype.
      * @tparam Dst Destination dtype.
      * @param src Source buffer.
@@ -285,13 +281,14 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Convert the [begin, end) remainder/prologue of a vector-kernel range
-     * scalar-wise. This is the single place where the vector kernels' non-vector
-     * lanes get their semantics: the bit-exact-parity invariant requires the GPU
-     * kernels to match the CPU dispatcher, and the dispatcher's scalar reference
-     * is scalar_convert — so every AVX2/AVX512 prologue and tail funnels through
-     * here rather than duplicating a scalar loop per kernel.
      * @brief Convert [begin, end) scalar-wise — the vector kernels' shared tail/prologue.
+     * @internal
+     * This is the single place where the vector kernels' non-vector lanes get their
+     * semantics: the bit-exact-parity invariant requires the GPU kernels to match the
+     * CPU dispatcher, and the dispatcher's scalar reference is scalar_convert — so
+     * every AVX2/AVX512 prologue and tail funnels through here rather than duplicating
+     * a scalar loop per kernel.
+     * @endinternal
      * @tparam Src Source dtype.
      * @tparam Dst Destination dtype.
      * @param src Source buffer.
@@ -310,15 +307,15 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Convert a buffer, chunking across the CPU thread pool when the tensor is
-     * large enough to be worth it (numel > threads * 1024); smaller buffers
-     * convert inline on the calling thread. When the destination fits one CCD's
-     * LLC the chunks are submitted to the calling thread's CCD group
-     * (submit_to_group) so the cache-resident destination is written locally;
-     * otherwise they go to the whole pool as before. The chunk count still
-     * assumes all t_count threads — group workers simply claim multiple chunks
-     * from the queue.
-     * @brief Chunked, thread-pool dispatched conversion.
+     * @brief Convert a buffer, chunking across the CPU thread pool when the tensor is
+     * large enough to be worth it (numel > threads * 1024); smaller buffers convert
+     * inline on the calling thread.
+     * @internal
+     * When the destination fits one CCD's LLC the chunks are submitted to the calling
+     * thread's CCD group (submit_to_group) so the cache-resident destination is written
+     * locally; otherwise they go to the whole pool. The chunk count still assumes all
+     * t_count threads — group workers simply claim multiple chunks from the queue.
+     * @endinternal
      * @tparam Src Source dtype.
      * @tparam Dst Destination dtype.
      * @param src Source buffer.
@@ -361,8 +358,7 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Dispatch a conversion from Src to the runtime-selected destination dtype.
-     * @brief Runtime dtype switch over convert_chunked.
+     * @brief Dispatch a conversion from Src to the runtime-selected destination dtype.
      * @tparam Src Source dtype.
      * @param new_dtype Destination dtype.
      * @param src Source buffer.
@@ -399,11 +395,13 @@ namespace BeanTensor::Intrinsics::detail {
     }
 
     /**
-     * Queue a CPU tensor's conversion to a new dtype, ping-ponging through the
-     * tensor's convert_buffer. Asynchronous: the conversion chunks and a
-     * finalize task (buffer swap + dtype flip) run on the thread pool; the
-     * tensor's sync() collects them. Defined in Intrinsics/Dispatcher.cpp
-     * (needs Tensor internals).
+     * @brief Queue a CPU tensor's conversion to a new dtype, ping-ponging through the
+     * tensor's convert_buffer.
+     * Asynchronous: the conversion chunks and a finalize task (buffer swap + dtype
+     * flip) run on the thread pool; the tensor's sync() collects them.
+     * @internal
+     * Defined in Intrinsics/Dispatcher.cpp (needs Tensor internals).
+     * @endinternal
      * @throws std::range_error At the tensor's sync(): values were
      * clamped/invalid under a non-PERMISSIVE method.
      * @throws ErrorHandling::DirectFunctionCallOnWrongDataSource Non-CPU tensor.

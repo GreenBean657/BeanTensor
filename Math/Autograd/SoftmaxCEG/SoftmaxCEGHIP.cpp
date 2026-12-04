@@ -2,12 +2,8 @@
  * @file SoftmaxCEGHIP.cpp
  * @author GreenBean
  * @brief HIP backend for the softmax_ce_g op (softmax cross-entropy backward).
- * Divergent twin of Math/Autograd/SoftmaxCEG/SoftmaxCEGCUDA.cu — the two
- * backends are written separately per project rule (no HIP-only unification),
- * but must stay behaviorally identical: same fp32/fp64 compute widths, same
- * RNE narrowing, same NaN handling.
- * @version 0.4
- * @date 2026-10-27
+ * @version 0.4.1
+ * @date 2026-12-03
  */
 #if defined(USE_HIP)
 #include <cstdint>
@@ -27,9 +23,11 @@ namespace BeanTensor::Tensors::detail {
 
     namespace {
         /**
+         * @internal
          * Lowest finite value of an accumulator type (device code cannot rely on numeric_limits).
+         * @endinternal
          * @brief Lowest finite value of an accumulator type.
-         * @return -FLT_MAX for fp32 accumulators, -DBL_MAX otherwise.
+         * @return -FLT_MAX for FP32 accumulators, -DBL_MAX otherwise.
          */
         template<typename Acc>
         __device__ __forceinline__ Acc acc_lowest() {
@@ -41,21 +39,23 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * @brief exp() in the accumulator width (expf for fp32).
+         * @brief exp() in the accumulator width (expf for FP32).
          * @param v Exponent.
          * @return expf(v).
          */
         __device__ __forceinline__ float32_t acc_exp(const float32_t v) { return expf(v); }
         /**
-         * @brief exp() in the accumulator width (exp for fp64).
+         * @brief exp() in the accumulator width (exp for FP64).
          * @param v Exponent.
          * @return exp(v).
          */
         __device__ __forceinline__ float64_t acc_exp(const float64_t v) { return exp(v); }
 
         /**
-         * fp16/bf16 and packed x2 (lanes unpack as consecutive classes) widen to fp32,
-         * fp64 and the integer dtypes (int4x2 unpacks nibbles as consecutive classes) to fp64.
+         * @internal
+         * FP16/BF16 and packed x2 (lanes unpack as consecutive classes) widen to FP32,
+         * FP64 and the integer dtypes (INT4x2 unpacks nibbles as consecutive classes) to FP64.
+         * @endinternal
          * @brief Widen class j of a logits row to the accumulator.
          * @param row Logits row base pointer (storage elements).
          * @param j Effective class index (2 per storage element for packed dtypes).
@@ -83,7 +83,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Int4x2 targets use the low nibble (matches the packed->unpacked first-lane conversion contract).
+         * @internal
+         * INT4x2 targets use the low nibble (matches the packed -> unpacked first-lane conversion contract).
+         * @endinternal
          * @brief Read target class index r.
          * @param targets Target data, one class index per row.
          * @param r Row index.
@@ -99,8 +101,10 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Packed dtypes read the low lane (forward duplicates the mean into
-         * both lanes); int4x2 reads the low nibble.
+         * both lanes); INT4x2 reads the low nibble.
+         * @endinternal
          * @brief Widen the scalar dloss gradient element to the accumulator.
          * @param g Pointer to the scalar upstream gradient (element 0 is read).
          * @return The upstream gradient widened to Acc.
@@ -119,10 +123,12 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * NaN becomes 0 (no integer NaN), then the value is clamped to [lo, hi].
          * The truncation toward zero happens in the caller's integer cast.
+         * @endinternal
          * @brief Integer narrowing of one gradient value (NaN -> 0, clamp).
-         * @param v Gradient value in fp64.
+         * @param v Gradient value in FP64.
          * @param lo Lowest representable integer value.
          * @param hi Highest representable integer value.
          * @return Clamped value, ready for the integer cast.
@@ -140,12 +146,14 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Narrow one class gradient into a non-packed logits element: floats
-         * RNE (bf16 with the CPU-matching flush), integers clamp/truncate.
-         * The uint64/int64 maxima round UP to 2^64/2^63 in fp64, so the >=
+         * RNE (BF16 with the CPU-matching flush), integers clamp/truncate.
+         * The UINT64/INT64 maxima round UP to 2^64/2^63 in FP64, so the >=
          * guard returns the true integer max before the static_cast (UB at
          * exactly 2^64/2^63). The bounds are passed as T so the guard can
          * return the exact limit value.
+         * @endinternal
          * @brief Store one softmax_ce_g gradient element.
          * @param v Gradient value in the accumulator width.
          * @param lo Lowest integer value of T (ignored for float T).
@@ -175,16 +183,18 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Row softmax_ce backward, one block per row: block-reduce the widened
          * max and sum(exp(x - m)) exactly like the forward kernel; each thread
          * then accumulates its scaled non-target partial gradients and a third
          * block reduction sums them, so the target column stores the negative
          * of that sum (the target gradient) and the row keeps its zero-sum
          * property. Packed dtypes write both lanes of an element per thread;
-         * int4x2 clamps each nibble to [-8, 7]. A NaN logit poisons s and thus
+         * INT4x2 clamps each nibble to [-8, 7]. A NaN logit poisons s and thus
          * the whole row. An out-of-range target sets *err (the host throws
          * IndexOutOfRange after sync - device code cannot throw).
          * Launched as one block of BT_GPU_THREADS threads per row (grid = rows).
+         * @endinternal
          * @note Target gradient is the negative sum of the non-target gradients,
          *       restoring the zero-sum property (softmax collapse, arXiv:2610.31642).
          * @brief softmax_ce backward per-row kernel (all dtypes).
@@ -259,8 +269,10 @@ namespace BeanTensor::Tensors::detail {
             }
             const auto scaled = sce_dloss<T, Acc>(dloss) / static_cast<Acc>(rows);
             /**
+             * @internal
              * Captures the enclosing kernel state (row, m, total, scaled) by reference and is called per element by each thread.
              * Computes the scaled non-target gradient exp(logit - m) / total * (dloss / rows).
+             * @endinternal
              * @brief Device-side gradient of the softmax cross-entropy loss for one logical class column.
              * @param j Logical (unpacked) class column index within the row.
              * @return Gradient value in the accumulator type Acc.
@@ -284,9 +296,11 @@ namespace BeanTensor::Tensors::detail {
             }
             const auto non_target_sum = shared[0];
             /**
+             * @internal
              * Captures non_target_sum, target and grad_at by reference and is called per element by each thread.
              * Substitutes the block-reduced negative non-target sum at the target column (the target gradient, restoring the row's zero-sum property).
              * A target of -1 (invalid, flagged for the host) never matches a column, so every column stores grad_at - no one-hot subtraction.
+             * @endinternal
              * @brief Device-side gradient store value for one logical class column.
              * @param j Logical (unpacked) class column index within the row.
              * @return Gradient value in the accumulator type Acc.
@@ -309,9 +323,11 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Worker-local hipMalloc buffer that frees on scope exit even when an
          * exception is in flight. The explicit hipFree below still checks for
          * errors on the success path.
+         * @endinternal
          * @brief RAII guard for the softmax_ce_g error flag scratch buffer.
          */
         struct SoftmaxCEGErrGuard {
@@ -324,9 +340,11 @@ namespace BeanTensor::Tensors::detail {
         };
 
         /**
+         * @internal
          * The error flag is worker-local hipMalloc/hipFree; the D2H flag copy syncs the
          * default stream, so dlogits is complete before the worker returns. Integer
          * bounds are computed on the host (device code cannot rely on numeric_limits).
+         * @endinternal
          * @brief Host-side softmax_ce_g launch.
          * @param logits Forward logits.
          * @param targets Target class index per row.
@@ -364,7 +382,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
+         * @internal
          * Integer kinds only - validated by Tensor::softmax_ce. Any other target dtype throws NotImplemented.
+         * @endinternal
          * @brief Dispatch the softmax_ce_g runner over the target dtype.
          * @param logits Forward logits.
          * @param targets Target data (type-erased).
@@ -397,8 +417,8 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * logits is a 2D [rows, cols_store] tensor (packed dtypes carry two classes per
-     * element); targets holds one integer class index per row. Accumulators: fp32 for
-     * fp32/fp16/bf16 (scalar and packed), fp64 for fp64 and integer dtypes. Queues the
+     * element); targets holds one integer class index per row. Accumulators: FP32 for
+     * FP32/FP16/BF16 (scalar and packed), FP64 for FP64 and integer dtypes. Queues the
      * launch on the CPU thread pool (High priority) and returns; the shared future is
      * given to all four tensors, and errors surface at sync().
      * @brief GPU softmax cross-entropy backward (all logits dtypes, integer targets).
@@ -438,10 +458,12 @@ namespace BeanTensor::Tensors::detail {
         const auto packed = dtype == DataTypes::DType::Float16x2 || dtype == DataTypes::DType::BFloat16x2 || dtype == DataTypes::DType::Int4x2;
         const auto cols_eff = cols_store * (packed ? size_t{2} : size_t{1});
         /**
+         * @internal
          * Captures raw pointers, offsets, dtypes, rows, cols_store and cols_eff by value, so the lambda stays valid after the enclosing call returns.
          * Computes the targets base pointer, then dispatches on the logits dtype to run_sce_g_targets, which dispatches on the target dtype and runs run_softmax_ce_g. That runner copies the error flag back and frees it, which syncs the stream, so the worker issues no explicit sync.
          * An unsupported logits or targets dtype throws ErrorHandling::NotImplemented; a target outside [0, cols_eff) throws ErrorHandling::IndexOutOfRange.
          * Runs on a CPU thread pool thread (High priority) via the async pool; the host call has already returned. Any exception thrown here (including a failed HIP_CHECK_ERROR) is captured in the shared future and rethrown at sync().
+         * @endinternal
          * @brief Async pool worker that launches the softmax_ce_g kernel for the logits and target dtypes.
          */
         const auto worker = [=] {

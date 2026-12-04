@@ -2,16 +2,16 @@
  * @file ElementwiseGCPU.cpp
  * @author GreenBean
  * @brief CPU backend for elementwise autograd backward: the add/sub/mul/div/pow
- * (tensor-tensor and tensor-scalar) and exp/log backward trampolines, plus the
- * broadcast gradient reduction (bcast_sum_to_cpu). The trampolines compose the
- * full (output-shaped) per-operand delta from the public forward ops (the
- * GemmG reuse precedent) in the assigned grad dtype — or in fp32 when an
- * integer assigned dtype meets pow/exp, whose deltas need transcendentals — and
- * hand it to ew_deliver_delta, which sum-reduces it over the operand's
+ * (tensor-tensor and tensor-scalar) and exp/log node entry points,
+ * plus the broadcast gradient reduction (bcast_sum_to_cpu). The entry points
+ * compose the full (output-shaped) per-operand delta from the public forward
+ * ops (the GemmG reuse precedent) in the assigned grad dtype — or in FP32 when
+ * an integer assigned dtype meets pow/exp, whose deltas need transcendentals —
+ * and hand it to ew_deliver_delta, which sum-reduces it over the operand's
  * broadcast dims (bcast_sum_to) and boundary-casts it into grad_dtype per the
  * single conversion rule (GradDType.h).
- * @version 0.3
- * @date 2026-10-25
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include <optional>
 #include <type_traits>
@@ -38,7 +38,7 @@ namespace BeanTensor::Tensors::detail {
          * One accumulator per operand element (each element is reduced by
          * exactly one worker, in a fixed enumeration order), so floats sum in
          * the storage width with a chunking-independent, GPU-bit-exact order.
-         * @brief Scalar range broadcast-reduce (fp32/fp64).
+         * @brief Scalar range broadcast-reduce (FP32/FP64).
          * @param dx Output gradient buffer, op.numel elements (written).
          * @param delta Out-shaped delta buffer.
          * @param plan Broadcast-reduction plan.
@@ -55,9 +55,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Half dtypes accumulate in fp32 and narrow RNE once at store time
+         * Half dtypes accumulate in FP32 and narrow RNE once at store time
          * (the same contract as the bias_add_g column sums).
-         * @brief Scalar range broadcast-reduce (fp16/bf16, fp32 accumulate).
+         * @brief Scalar range broadcast-reduce (FP16/BF16, FP32 accumulate).
          * @param dx Output gradient buffer, op.numel elements (written).
          * @param delta Out-shaped delta buffer.
          * @param plan Broadcast-reduction plan.
@@ -74,9 +74,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Packed dtypes reduce each lane independently in fp32 and repack on
+         * Packed dtypes reduce each lane independently in FP32 and repack on
          * store.
-         * @brief Scalar range broadcast-reduce (fp16x2/bf16x2, per-lane fp32 accumulate).
+         * @brief Scalar range broadcast-reduce (FP16x2/BF16x2, per-lane FP32 accumulate).
          * @param dx Output gradient buffer, op.numel elements (written).
          * @param delta Out-shaped delta buffer.
          * @param plan Broadcast-reduction plan.
@@ -120,9 +120,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Int4x2 sums accumulate per nibble in int32 and wrap at pack time
+         * INT4x2 sums accumulate per nibble in INT32 and wrap at pack time
          * (pack_int4's low-4-bit mask), equivalent to per-add wrap.
-         * @brief Scalar range broadcast-reduce (int4x2, per-nibble).
+         * @brief Scalar range broadcast-reduce (INT4x2, per-nibble).
          * @param dx Output gradient buffer, op.numel elements (written).
          * @param delta Out-shaped delta buffer.
          * @param plan Broadcast-reduction plan.
@@ -299,7 +299,7 @@ namespace BeanTensor::Tensors::detail {
      * declaration in ElementwiseG.h for why the copy drops requires_grad).
      * @brief Graph-clean operand copy in the compute dtype.
      * @param op Forward operand.
-     * @param dst Compute dtype (the assigned grad dtype, or the fp32 fallback).
+     * @param dst Compute dtype (the assigned grad dtype, or the FP32 fallback).
      * @return A fresh non-grad tensor holding op's values in dst.
      */
     Tensor ew_operand_copy(const Tensor& op, const DataTypes::DType& dst) {
@@ -361,7 +361,7 @@ namespace BeanTensor::Tensors::detail {
             case DType::Float16: {
                 /**
                  * Runs on a pool worker (or inline for small inputs) over the operand element range [b, e). Captures by value via init-captures (dx_ptr, d_ptr, offsets already applied; plan by value); no default capture.
-                 * Accumulates in fp32 and narrows RNE once at store time.
+                 * Accumulates in FP32 and narrows RNE once at store time.
                  * @brief Worker for bcast_sum_to_cpu, float16_t path.
                  * @param b First operand element index of the range (inclusive).
                  * @param e One past the last operand element index of the range.
@@ -372,7 +372,7 @@ namespace BeanTensor::Tensors::detail {
             case DType::BFloat16: {
                 /**
                  * Runs on a pool worker (or inline for small inputs) over the operand element range [b, e). Captures by value via init-captures (dx_ptr, d_ptr, offsets already applied; plan by value); no default capture.
-                 * Accumulates in fp32 and narrows RNE once at store time.
+                 * Accumulates in FP32 and narrows RNE once at store time.
                  * @brief Worker for bcast_sum_to_cpu, bfloat16_t path.
                  * @param b First operand element index of the range (inclusive).
                  * @param e One past the last operand element index of the range.
@@ -383,7 +383,7 @@ namespace BeanTensor::Tensors::detail {
             case DType::Float16x2: {
                 /**
                  * Runs on a pool worker (or inline for small inputs) over the operand element range [b, e). Captures by value via init-captures (dx_ptr, d_ptr, offsets already applied; plan by value); no default capture.
-                 * Each element carries two lanes; both are reduced per element in fp32.
+                 * Each element carries two lanes; both are reduced per element in FP32.
                  * @brief Worker for bcast_sum_to_cpu, float16x2_t packed path.
                  * @param b First operand element index of the range (inclusive).
                  * @param e One past the last operand element index of the range.
@@ -394,7 +394,7 @@ namespace BeanTensor::Tensors::detail {
             case DType::BFloat16x2: {
                 /**
                  * Runs on a pool worker (or inline for small inputs) over the operand element range [b, e). Captures by value via init-captures (dx_ptr, d_ptr, offsets already applied; plan by value); no default capture.
-                 * Each element carries two lanes; both are reduced per element in fp32.
+                 * Each element carries two lanes; both are reduced per element in FP32.
                  * @brief Worker for bcast_sum_to_cpu, bfloat16x2_t packed path.
                  * @param b First operand element index of the range (inclusive).
                  * @param e One past the last operand element index of the range.
@@ -405,7 +405,7 @@ namespace BeanTensor::Tensors::detail {
             case DType::Int4x2: {
                 /**
                  * Runs on a pool worker (or inline for small inputs) over the operand element range [b, e). Captures by value via init-captures (dx_ptr, d_ptr, offsets already applied; plan by value); no default capture.
-                 * Each element carries two nibbles; both are reduced per element in int32.
+                 * Each element carries two nibbles; both are reduced per element in INT32.
                  * @brief Worker for bcast_sum_to_cpu, int4x2_t path.
                  * @param b First operand element index of the range (inclusive).
                  * @param e One past the last operand element index of the range.
@@ -449,8 +449,8 @@ namespace BeanTensor::Tensors::detail {
     }
 
     /**
-     * Shared tail of every elementwise trampoline (see the declaration in
-     * ElementwiseG.h for the contract).
+     * Shared tail of every elementwise node entry point (see the
+     * declaration in ElementwiseG.h for the contract).
      * @brief Reduce (if broadcast), boundary-cast, probe and accumulate a full delta.
      * @param full Output-shaped delta, consumed (moved from when shapes match).
      * @param operand The forward operand the delta belongs to.
@@ -492,12 +492,12 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * inputs are (a, b). Each side's delta is composed onto output_grad in
-     * the compute dtype (grad_dtype, or fp32 when an integer assigned dtype
+     * the compute dtype (grad_dtype, or FP32 when an integer assigned dtype
      * meets pow — its deltas need transcendentals), boundary-casting the
      * operands it touches per the single conversion rule; broadcast operands
      * then receive the delta sum-reduced over their broadcast dims. Each
      * side is computed only if its tensor requires grad.
-     * @brief Shared trampoline body for the tensor-tensor elementwise backward nodes.
+     * @brief Shared body of the tensor-tensor elementwise node entry points.
      * @param output_grad Gradient of this node's output tensor, in grad_dtype.
      * @param inputs Input tensors of the forward op.
      * @param n_inputs Number of entries in inputs.
@@ -518,7 +518,7 @@ namespace BeanTensor::Tensors::detail {
         const auto work = op == ElementwiseOp::Pow && !is_float_kind(grad_dtype)
             ? DataTypes::DType::Float32
             : grad_dtype;
-        // pow under an integer assigned grad dtype computes in fp32, so the
+        // pow under an integer assigned grad dtype computes in FP32, so the
         // upstream delta boundary-casts into the working dtype too (the
         // single conversion rule); the common path borrows output_grad as-is.
         auto dy_cast = std::optional<Tensor>{};
@@ -561,7 +561,7 @@ namespace BeanTensor::Tensors::detail {
      * _scalar. The tensor-scalar ops preserve the operand shape, so the
      * composed delta is accumulated directly after the same compute-dtype
      * selection as the binary path.
-     * @brief Shared trampoline body for the tensor-scalar elementwise backward nodes.
+     * @brief Shared body of the tensor-scalar elementwise node entry points.
      * @param node Owning node; supplies the tensor-scalar operand in node->_scalar.
      * @param output_grad Gradient of this node's output tensor, in grad_dtype.
      * @param inputs Input slot 0 is the operand.
@@ -583,7 +583,7 @@ namespace BeanTensor::Tensors::detail {
         const auto work = op == ElementwiseOp::Pow && !is_float_kind(grad_dtype)
             ? DataTypes::DType::Float32
             : grad_dtype;
-        // pow under an integer assigned grad dtype computes in fp32: the
+        // pow under an integer assigned grad dtype computes in FP32: the
         // upstream delta boundary-casts into the working dtype too.
         auto dy_cast = std::optional<Tensor>{};
         const Tensor* dyw = output_grad;
@@ -606,11 +606,11 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * inputs are (x). exp's delta is dy * exp(x) recomputed in the compute
-     * dtype (grad_dtype when it is a float kind, else fp32 — exp needs a
+     * dtype (grad_dtype when it is a float kind, else FP32 — exp needs a
      * transcendental and integer assigned dtypes boundary-cast the result at
      * delivery); log's delta is dy / x, pure division, computable directly in
      * any assigned dtype.
-     * @brief Shared trampoline body for the unary elementwise backward nodes.
+     * @brief Shared body of the unary elementwise node entry points.
      * @param output_grad Gradient of this node's output tensor, in grad_dtype.
      * @param inputs Input tensors of the forward op.
      * @param n_inputs Number of entries in inputs.

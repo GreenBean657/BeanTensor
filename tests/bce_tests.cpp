@@ -2,6 +2,7 @@
  * @file bce_tests.cpp
  * @author GreenBean
  * @brief BCE loss tests — framework-free assertion suite.
+ *
  * Covers both probability form (bce) and stable logit form (bce_with_logits):
  * hand forward/backward values including soft targets, clamp boundaries,
  * invalid targets, shape/dtype/device/contiguity/empty error paths, huge and
@@ -9,8 +10,8 @@
  * gradients away from the clamp kink, non-unit upstream, autograd chains,
  * repeated backward accumulation, per-call grad_dtype probes, SGD/Adam
  * loss-decrease smoke, and CPU/GPU parity when a backend is present.
- * @version 0.1
- * @date 2026-11-10
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

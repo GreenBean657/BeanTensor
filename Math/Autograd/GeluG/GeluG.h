@@ -1,9 +1,9 @@
 /**
  * @file GeluG.h
  * @author GreenBean
- * @brief Entry point for GELU backward (cpu vs gpu): dx = dy * gelu'(x).
- * @version 0.1
- * @date 2026-11-10
+ * @brief Entry point for GELU backward (CPU vs GPU): dx = dy * gelu'(x).
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -24,8 +24,8 @@ namespace BeanTensor::Tensors {
         void gelu_g_gpu(const Tensor&, const Tensor&, const Tensor&);
 
         /**
-         * @brief Backward trampoline for GELU; matches Node::_backward_fn's
-         * signature.
+         * @brief Node entry point for GELU; matches
+         * Node::_backward_fn's signature.
          */
         void gelu_g_node(Node*, Tensor*, Tensor**, size_t, DataTypes::DType);
     }

@@ -2,10 +2,10 @@
  * @file IndexingG.h
  * @author GreenBean
  * @brief Entry point for the indexing/view backward ops (index_select, gather,
- * cat, slice; reshape reuses FlattenG): cpu vs gpu backends and the node
- * trampolines matching Node::_backward_fn's signature.
- * @version 0.1
- * @date 2026-11-14
+ * cat, slice; reshape reuses FlattenG): CPU vs GPU backends and the backward
+ * node callbacks matching Node::_backward_fn's signature.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -53,9 +53,10 @@ namespace BeanTensor::Tensors {
         void slice_g_gpu(const Tensor&, const Tensor&, const NodeMeta&);
 
         /**
-         * @brief Backward trampoline for index_select; matches Node::_backward_fn's
-         * signature. The leading Node* is the owning node; the trailing DType is the
+         * The leading Node* is the owning node; the trailing DType is the
          * calling backward()'s assigned gradient dtype.
+         * @brief Node entry point for index_select; matches Node::_backward_fn's
+         * signature.
          */
         void index_select_g_node(Node*, const Tensor*, Tensor**, size_t, DataTypes::DType);
         /**
@@ -63,7 +64,7 @@ namespace BeanTensor::Tensors {
          */
         void index_select_g_bridge(Node*, Tensor*, Tensor**, size_t, DataTypes::DType);
         /**
-         * @brief Backward trampoline for gather; same contract as index_select_g_node.
+         * @brief Node entry point for gather; same contract as index_select_g_node.
          */
         void gather_g_node(Node*, const Tensor*, Tensor**, size_t, DataTypes::DType);
         /**
@@ -71,7 +72,7 @@ namespace BeanTensor::Tensors {
          */
         void gather_g_bridge(Node*, Tensor*, Tensor**, size_t, DataTypes::DType);
         /**
-         * @brief Backward trampoline for cat; walks _inputs plus NodeMeta::extra_parents.
+         * @brief Node entry point for cat; walks _inputs plus NodeMeta::extra_parents.
          */
         void cat_g_node(Node*, const Tensor*, Tensor**, size_t, DataTypes::DType);
         /**
@@ -79,7 +80,7 @@ namespace BeanTensor::Tensors {
          */
         void cat_g_bridge(Node*, Tensor*, Tensor**, size_t, DataTypes::DType);
         /**
-         * @brief Backward trampoline for slice (and split's per-chunk nodes).
+         * @brief Node entry point for slice (and split's per-chunk nodes).
          */
         void slice_g_node(Node*, const Tensor*, Tensor**, size_t, DataTypes::DType);
         /**

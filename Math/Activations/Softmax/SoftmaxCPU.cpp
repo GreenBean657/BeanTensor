@@ -3,8 +3,8 @@
  * @author GreenBean
  * @brief CPU backend for standalone rank-2 softmax, plus the Tensor::softmax
  * method definition.
- * @version 0.1
- * @date 2026-10-28
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cmath>
@@ -49,8 +49,8 @@ namespace BeanTensor::Tensors::detail {
 
     /**
      * Last-axis softmax over a rank-2 tensor. Numerically stable per-row:
-     * max-subtract, exp, sum, normalize. Supports all dtypes; fp32/fp16/bf16/
-     * packed accumulate in fp32, fp64 and integer kinds in fp64. Integer outputs
+     * max-subtract, exp, sum, normalize. Supports all dtypes; FP32/FP16/BF16/
+     * packed accumulate in FP32, FP64 and integer kinds in FP64. Integer outputs
      * clamp/truncate and map NaN to 0. The work is chunked across the CPU pool
      * by rows; futures are drained before the function returns.
      * @brief CPU standalone rank-2 softmax.
@@ -153,9 +153,9 @@ namespace BeanTensor::Tensors {
      * rank-2 (rows x classes). Returns a tensor of the same shape/dtype/device
      * where each row sums to 1. Computed as exp(x - row_max) / sum(exp(x -
      * row_max)); a NaN logit poisons its whole row. Packed logits dtypes
-     * (Float16x2/BFloat16x2) and Int4x2 unpack each element's two lanes as
+     * (Float16x2/BFloat16x2) and INT4x2 unpack each element's two lanes as
      * consecutive classes (effective class count is 2 x shape[1]). Accumulation:
-     * fp32 for fp32/fp16/bf16/packed logits, fp64 for fp64 and integer logits.
+     * FP32 for FP32/FP16/BF16/packed logits, FP64 for FP64 and integer logits.
      * Integer outputs clamp/truncate and map NaN to 0. Blocks before returning.
      * When the input has requires_grad=true the output joins the computation
      * graph (softmax_G backward: dx = y * (dy - rowsum(dy*y)), with y recomputed

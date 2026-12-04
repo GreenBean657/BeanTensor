@@ -2,9 +2,9 @@
  * @file AvgPool2dCPU.cpp
  * @author GreenBean
  * @brief CPU backend for AvgPool2d forward/backward, plus the Tensor::avg_pool2d
- * method definitions and the AvgPool2dG backward trampoline.
- * @version 0.1
- * @date 2026-11-10
+ * method definitions and the AvgPool2dG node entry point.
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <algorithm>
 #include <cstdint>
@@ -34,7 +34,7 @@ namespace BeanTensor::Tensors::detail {
 
         /**
          * Window mean for scalar float/integer dtypes. Sum then divide by kernel²;
-         * integer sums accumulate in fp64 and narrow with clamp/truncate toward zero.
+         * integer sums accumulate in FP64 and narrow with clamp/truncate toward zero.
          * @brief Scalar AvgPool2d forward window loop.
          * @param in Input pointer (offset applied by caller).
          * @param out Output pointer (offset applied by caller).
@@ -95,7 +95,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Window mean for fp16/bf16 lanes. Widen to fp32 for sum and divide, then
+         * Window mean for FP16/BF16 lanes. Widen to FP32 for sum and divide, then
          * narrow RNE back to the storage dtype.
          * @brief Scalar AvgPool2d forward window loop for half dtypes.
          */
@@ -126,8 +126,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Window mean for packed fp16x2/bf16x2 dtypes. Each lane is treated
-         * independently; per-lane fp32 sum/divide, then pack.
+         * Window mean for packed FP16x2/BF16x2 dtypes. Each lane is treated
+         * independently; per-lane FP32 sum/divide, then pack.
          * @brief Scalar AvgPool2d forward window loop for packed x2 dtypes.
          */
         template<typename P>
@@ -163,8 +163,8 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Window mean for int4x2. Per-nibble sum in fp32, divide, clamp to [-8, 7].
-         * @brief Scalar AvgPool2d forward window loop for int4x2.
+         * Window mean for INT4x2. Per-nibble sum in FP32, divide, clamp to [-8, 7].
+         * @brief Scalar AvgPool2d forward window loop for INT4x2.
          */
         void avg_pool2d_window_int4x2(const int4x2_t* in, int4x2_t* out,
                                       const size_t N, const size_t C,
@@ -236,7 +236,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Backward routing for fp16/bf16. Widen to fp32 for accumulation, narrow
+         * Backward routing for FP16/BF16. Widen to FP32 for accumulation, narrow
          * back to the storage dtype on every read-modify-write.
          * @brief Scalar AvgPool2d backward window loop for half dtypes.
          */
@@ -268,7 +268,7 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Backward routing for packed fp16x2/bf16x2. Per-lane widen, accumulate,
+         * Backward routing for packed FP16x2/BF16x2. Per-lane widen, accumulate,
          * and narrow; lanes are independent.
          * @brief Scalar AvgPool2d backward window loop for packed x2 dtypes.
          */
@@ -307,9 +307,9 @@ namespace BeanTensor::Tensors::detail {
         }
 
         /**
-         * Backward routing for int4x2. Per-nibble fp32 accumulation, clamped to
+         * Backward routing for INT4x2. Per-nibble FP32 accumulation, clamped to
          * the signed nibble range.
-         * @brief Scalar AvgPool2d backward window loop for int4x2.
+         * @brief Scalar AvgPool2d backward window loop for INT4x2.
          */
         void avg_pool2d_g_window_int4x2(const int4x2_t* dy, int4x2_t* dx,
                                         const size_t N, const size_t C,
@@ -503,7 +503,7 @@ namespace BeanTensor::Tensors::detail {
         dx.set_zero();
         // Overlapping windows (stride < kernel) can add to the same input element
         // from multiple output elements. Keep those writes serial by running inline;
-        // the scalar/packed/int4x2 kernels then accumulate safely via RMW.
+        // the scalar/packed/INT4x2 kernels then accumulate safely via RMW.
         const auto run_backward = [&](const auto& worker, const size_t out_bytes) {
             const auto numel = dy.numel;
             if (stride < kernel) {

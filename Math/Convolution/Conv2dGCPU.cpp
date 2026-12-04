@@ -1,10 +1,13 @@
 /**
  * @file Conv2dGCPU.cpp
  * @author GreenBean
- * @brief Backward trampoline for Conv2d. Recomputes im2col(x), materializes
- * dyT {M,K}, then uses stock GEMM helpers and transpose_last2 for dW, db, dx.
- * @version 0.2
- * @date 2026-10-28
+ * @brief Node entry point for Conv2d.
+ * @internal
+ * Recomputes im2col(x), materializes dyT {M,K}, then uses the stock GEMM
+ * helpers and transpose_last2 for dW, db, and dx.
+ * @endinternal
+ * @version 0.2.1
+ * @date 2026-12-03
  */
 #include "Math/Convolution/Conv2dG.h"
 #include "Math/Convolution/Convolution.h"

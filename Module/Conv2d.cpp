@@ -3,8 +3,8 @@
  * @author GreenBean
  * @brief Conv2d layer implementation: He-uniform (default) or Xavier-uniform
  * weight init, zero bias, and Tensor::conv2d forward.
- * @version 0.3
- * @date 2026-11-05
+ * @version 0.3.1
+ * @date 2026-12-03
  */
 #include "Module/Conv2d.h"
 
@@ -70,8 +70,10 @@ namespace BeanTensor::Modules {
     }
 
     /**
+     * @internal
      * Parameter values are overwritten from the file's tensor records after
      * construction; this only establishes shapes and registry.
+     * @endinternal
      * @param spec Architecture spec for this node only.
      * @param dtype Parameter dtype for the rebuilt parameters.
      * @param device Device to hold the rebuilt parameters on.

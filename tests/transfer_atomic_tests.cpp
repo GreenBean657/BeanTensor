@@ -2,16 +2,13 @@
  * @file transfer_atomic_tests.cpp
  * @brief Failure-atomic device-transfer tests.
  *
- * Validates the new Tensor::to() state machine: source is untouched until
+ * Validates the Tensor::to() state machine: source is untouched until
  * allocate+copy succeed, views become owned contiguous copies, the gradient
  * rides along, failures are non-sticky, and the classification hook returns
  * the expected flags. Fault injection is compiled in only for test builds
  * (BEANTENSOR_TEST_FAULT_INJECTION).
- *
- * CUDA execution is verified via gpu-test.sh. The HIP code path is built when
- * USE_HIP is enabled.
- * @version 0.1
- * @date 2026-11-14
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <cmath>
 #include <cstdint>

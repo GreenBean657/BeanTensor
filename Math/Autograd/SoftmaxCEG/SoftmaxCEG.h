@@ -1,10 +1,10 @@
 /**
  * @file SoftmaxCEG.h
  * @author GreenBean
- * @brief Entry point for softmax cross-entropy backward (cpu vs gpu):
+ * @brief Entry point for softmax cross-entropy backward (CPU vs GPU):
  * dlogits = (softmax(logits) - onehot(target)) * dloss / rows.
- * @version 0.1.2
- * @date 2026-10-23
+ * @version 0.1.3
+ * @date 2026-12-03
  */
 #pragma once
 
@@ -25,9 +25,10 @@ namespace BeanTensor::Tensors {
         void softmax_ce_g_gpu(const Tensor&, const Tensor&, const Tensor&, const Tensor&);
 
         /**
-         * @brief Backward trampoline for softmax_ce; matches Node::_backward_fn's
-         * signature. The leading Node* is the owning node; the trailing DType is the
+         * The leading Node* is the owning node; the trailing DType is the
          * calling backward()'s assigned grad dtype.
+         * @brief Node entry point for softmax_ce; matches Node::_backward_fn's
+         * signature.
          */
         void softmax_ce_g_node(Node*, const Tensor*, Tensor**, size_t, DataTypes::DType);
         /**

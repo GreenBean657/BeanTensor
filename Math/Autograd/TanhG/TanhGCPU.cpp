@@ -1,10 +1,10 @@
 /**
  * @file TanhGCPU.cpp
  * @author GreenBean
- * @brief Backward trampoline for tanh: recompute t = tanh(x) and
+ * @brief Node entry point for tanh: recompute t = tanh(x) and
  * deliver dx = dy * (1 - t*t).
- * @version 0.1
- * @date 2026-10-28
+ * @version 0.1.1
+ * @date 2026-12-03
  */
 #include <optional>
 
