@@ -5,8 +5,8 @@ import numpy as np
 import beantensor as bt
 
 # --- Task 8: GPU smoke ---
-# ctest bindings_gpu (registered only on GPU-backend builds, and invoked only
-# through gpu-test.sh) passes --gpu; ONLY this section runs in that mode, the
+# ctest bindings_gpu (registered only on GPU-backend builds) passes --gpu;
+# ONLY this section runs in that mode, the
 # CPU surface below is covered by the plain bindings_smoke ctest on the same
 # build. Same synthetic mini-training as Task 4(b) — 30 steps of forward /
 # softmax_cross_entropy / backward(Float32) / adam_step on a 4->8->4 net —
@@ -436,7 +436,7 @@ assert abs(ce_loss.item() - expected_ce) <= 1e-6, (
 # the binding layer shifts both runs identically and stays green here.
 # Absolute parity is pinned downstream by the Task 7 end-to-end diff of
 # digits.py epoch lines against the C++ BeanTensorV5 binary on the same
-# machine (docs/superpowers/plans/2026-11-14-pybind-digits-mvp.md, Task 7).
+# machine (the mnist_parity ctest).
 # A green A/B here does NOT prove C++ parity.
 TRAIN_SCRIPT = r"""
 import numpy as np

@@ -4,7 +4,6 @@ cmake-build-debug/
 cmake-build-release/
 scratch/
 __pycache__/
-safe-delete.sh
 /benchmark/results/
 !/benchmark/
 /benchmark/*
@@ -16,10 +15,8 @@ comparison/perf-results/
 *.d
 *.ddi
 .clangd
-gpu-test.sh
 datasets/
 digits_mlp.bt
-.superpowers
 docs/doxygen/
 tmp/
 tmp

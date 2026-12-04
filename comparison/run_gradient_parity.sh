@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # comparison/run_gradient_parity.sh — run the C++/PyTorch gradient parity harness.
 # Skips gracefully when the comparison venv is missing, so ctest stays runnable
-# on machines without PyTorch. GPU runs go through gpu-test.sh when a GPU build
-# directory is supplied.
+# on machines without PyTorch.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,7 +11,6 @@ DEVICE="cpu"
 BUILD_DIR=""
 NEGATIVE=""
 SMOKE=""
-SKIP_GPU_LOCK=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -36,10 +34,6 @@ while [[ $# -gt 0 ]]; do
             SMOKE="--smoke"
             shift
             ;;
-        --skip-gpu-lock)
-            SKIP_GPU_LOCK=1
-            shift
-            ;;
         *)
             echo "unknown arg: $1" >&2
             exit 1
@@ -54,7 +48,7 @@ if [[ -n "${BT_PARITY_PYTHON:-}" ]]; then
     VENV="$BT_PARITY_PYTHON"
 elif [[ ! -x "$VENV" ]]; then
     # Worktrees share the venv from the main checkout.
-    MAIN_VENV="/srv/dev/BeanTensor/comparison/.venv/bin/python"
+    MAIN_VENV="$(dirname "$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir)")/comparison/.venv/bin/python"
     if [[ -x "$MAIN_VENV" ]]; then
         VENV="$MAIN_VENV"
     else
@@ -77,14 +71,6 @@ fi
 DATA_DIR="$REPO_ROOT/comparison/generated-data"
 # The C++ driver truncates/overwrites files, so a full wipe is unnecessary.
 mkdir -p "$DATA_DIR"
-
-if [[ "$DEVICE" == "gpu" && -z "$SKIP_GPU_LOCK" ]]; then
-    # The C++ driver touches Device::GPU; gpu-test.sh serializes GPU traffic
-    # by running the matching ctest target. The ctest target re-enters this
-    # script with --skip-gpu-lock so the lock is not acquired twice.
-    "/srv/dev/BeanTensor/gpu-test.sh" gradient-parity "$BUILD_DIR" -R gradient_parity_gpu
-    exit 0
-fi
 
 "$BINARY" --out "$DATA_DIR" --device "$DEVICE" $SMOKE
 

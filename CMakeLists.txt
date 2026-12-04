@@ -8,6 +8,13 @@ option(BUILD_PYTHON_BINDINGS "Build the pybind11 'beantensor' Python module (req
 if (USE_HIP AND USE_CUDA)
     message(FATAL_ERROR "USE_HIP and USE_CUDA are mutually exclusive — enable only one.")
 endif()
+if (USE_HIP AND WIN32)
+    # The HIP backend hard-requires rocBLAS (find_package(rocblas REQUIRED)),
+    # which AMD does not ship for Windows. Fail here, before project()
+    # enables the HIP language and CMake goes hunting for a ROCm clang that
+    # does not exist on this platform either.
+    message(FATAL_ERROR "The HIP backend is Linux-only: it requires rocBLAS, which AMD does not ship for Windows. Build CPU-only (drop both flags) or use USE_CUDA=ON instead.")
+endif()
 if (NOT USE_HIP AND NOT USE_CUDA AND NOT USE_STRIX_HALO)
     message(STATUS "No GPU backend selected — building CPU-only.")
 endif()
@@ -1865,9 +1872,7 @@ if(BUILD_TESTING)
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
         # GPU variant: same script with --gpu, synthetic training on
-        # Device::GPU. Registered only when the build has a GPU backend, and
-        # run only through gpu-test.sh (the flock-serialized GPU gate) —
-        # never bare ctest.
+        # Device::GPU. Registered only when the build has a GPU backend.
         if (USE_CUDA OR USE_HIP)
             add_test(NAME bindings_gpu
                      COMMAND "${BEANTENSOR_PYTHON3_EXECUTABLE}" ${CMAKE_SOURCE_DIR}/tests/bindings_smoke.py --gpu)
@@ -1950,7 +1955,7 @@ if(BUILD_TESTING)
 
     if (USE_CUDA OR USE_HIP)
         add_test(NAME gradient_parity_gpu
-                 COMMAND bash comparison/run_gradient_parity.sh --build-dir ${CMAKE_BINARY_DIR} --device gpu --skip-gpu-lock)
+                 COMMAND bash comparison/run_gradient_parity.sh --build-dir ${CMAKE_BINARY_DIR} --device gpu)
         set_tests_properties(gradient_parity_gpu PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     endif()
 endif()

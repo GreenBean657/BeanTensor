@@ -1,19 +1,16 @@
 # Quickstart
 
-This page is a complete, copy-paste MNIST training example. It mirrors the
-repository's `main.cpp` but is stripped to a single CPU-only run so you can
-build and run it immediately.
+This page is a complete, copy-paste MNIST training example. It mirrors the repository's `demos/mnist.cpp` but is stripped to a single CPU-only run so you can build and run it immediately.
 
 ## Build
 
 ```bash
 cd <your-beantensor-clone>
 cmake -B build-cpu -S . -DUSE_CUDA=OFF -DUSE_HIP=OFF -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
-cmake --build build-cpu --target BeanTensorV5Core -j 6
+cmake --build build-cpu --target BeanTensorV5Core --parallel
 ```
 
-Ninja is recommended if it is installed (`-G Ninja` on the configure line). The
-example below links against the resulting `build-cpu/libBeanTensorV5Core.a`.
+Ninja is recommended if it is installed (`-G Ninja` on the configure line). The example below links against the resulting `build-cpu/libBeanTensorV5Core.a`.
 
 ## MNIST training example
 
@@ -23,8 +20,7 @@ Save as `mnist_quickstart.cpp` in the repository root and fetch the MNIST data:
 ./fetch_mnist.sh
 ```
 
-This places the uncompressed IDX files under `datasets/mnist/`. Then create the
-source file:
+This places the uncompressed IDX files under `datasets/mnist/`. Then create the source file:
 
 ```cpp
 #include "BeanTensor.h"
@@ -89,18 +85,13 @@ Compile and run:
 
 ```bash
 ./fetch_mnist.sh
-g++ -std=c++23 -O2 -I. \
+g++ -std=c++23 -O3 -I. \
     mnist_quickstart.cpp \
     -Lbuild-cpu -lBeanTensorV5Core \
     -lpthread -o mnist_quickstart
 ./mnist_quickstart
 ```
 
-You should see three epochs of training output ending with test accuracy around
-97% on MNIST. See [`docs/mnist-results.md`](mnist-results.md) for the full
-acceptance numbers.
+You should see three epochs of training output ending with test accuracy around 97% on MNIST. See [`docs/dev/mnist-results.md`](dev/mnist-results.md) for the full acceptance numbers.
 
-For an interactive version of this loop — edit the architecture and
-hyperparameters, restart runs with kept weights, and watch the loss and pool
-workers live — build the Python bindings and run `python3 python/btui.py`;
-see the btui section in [`docs/architecture.md`](architecture.md).
+For an interactive version of this loop — edit the architecture and hyperparameters, restart runs with kept weights, and watch the loss and pool workers live — build the Python bindings and run `python3 python/btui.py`; see [`docs/btui.md`](btui.md) for the usage guide.

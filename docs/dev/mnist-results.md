@@ -32,7 +32,7 @@ PyTorch CUDA is not available in the reference environment used for this run (`t
 cd <your-beantensor-clone>
 ./fetch_mnist.sh
 cmake -B build-cpu -S . -DUSE_CUDA=OFF -DUSE_HIP=OFF -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -G Ninja
-cmake --build build-cpu --target BeanTensorV5 -j 6
+cmake --build build-cpu --target BeanTensorV5 --parallel
 ./build-cpu/BeanTensorV5
 ```
 
@@ -42,14 +42,11 @@ cmake --build build-cpu --target BeanTensorV5 -j 6
 cd <your-beantensor-clone>
 ./fetch_mnist.sh
 cmake -B build-cpu -S . -DUSE_CUDA=OFF -DUSE_HIP=OFF -DBUILD_TESTING=ON -DBUILD_PYTHON_BINDINGS=ON -DCMAKE_BUILD_TYPE=Release -G Ninja
-cmake --build build-cpu --target beantensor -j 6
+cmake --build build-cpu --target beantensor --parallel
 PYTHONPATH=build-cpu/Bindings python3 python/digits.py
 ```
 
-`python/digits.py` replays the C++ demo call-for-call through the pybind11
-surface; every epoch line's accuracy and loss fields are bit-identical to the
-`BeanTensorV5` run above (96.88% / 0.104828 on epoch 3), with only wall-time
-fields differing.
+`python/digits.py` replays the C++ demo call-for-call through the pybind11 surface; every epoch line's accuracy and loss fields are bit-identical to the `BeanTensorV5` run above (96.88% / 0.104828 on epoch 3), with only wall-time fields differing.
 
 ### BeanTensor CUDA
 
@@ -57,8 +54,8 @@ fields differing.
 cd <your-beantensor-clone>
 ./fetch_mnist.sh
 cmake -B build-cuda -S . -DUSE_CUDA=ON -DUSE_HIP=OFF -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -G Ninja
-cmake --build build-cuda --target BeanTensorV5 -j 6
-./gpu-test.sh mnist build-cuda -L mnist -V
+cmake --build build-cuda --target BeanTensorV5 --parallel
+ctest --test-dir build-cuda -L mnist -V
 ```
 
 ### PyTorch CPU

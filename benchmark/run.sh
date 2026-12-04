@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # benchmark/run.sh — run the op-level benchmark harness and record results.
-# CPU set runs unconditionally; a GPU set runs through the gpu-test.sh gate
-# when a GPU build directory exists; the PyTorch comparison column runs when
+# CPU set runs unconditionally; the PyTorch comparison column runs when
 # the comparison venv exists. Results append to a dated log under
-# benchmark/results/ for trend comparison; docs/benchmarks.md holds the
+# benchmark/results/ for trend comparison; docs/dev/benchmarks.md holds the
 # published table with rerun commands. Memory gate per project rule.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel 2>/dev/null || echo .)"
@@ -35,8 +34,12 @@ echo "== CPU benchmarks =="
 
 echo "== PyTorch comparison column =="
 VENV="comparison/.venv/bin/python"
-if [[ ! -x "$VENV" && -x /srv/dev/BeanTensor/comparison/.venv/bin/python ]]; then
-    VENV="/srv/dev/BeanTensor/comparison/.venv/bin/python"
+if [[ ! -x "$VENV" ]]; then
+    # Worktrees share the venv from the main checkout.
+    MAIN_VENV="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/comparison/.venv/bin/python"
+    if [[ -x "$MAIN_VENV" ]]; then
+        VENV="$MAIN_VENV"
+    fi
 fi
 if [[ -x "$VENV" ]]; then
     ./scratch/build-bench-cpu/BeanTensorV5Benchmarks --emit-shapes > benchmark/shapes.txt
@@ -50,9 +53,8 @@ fi
 
 # GPU op-level benchmarking is deliberately out of scope for this harness:
 # timing queued async GPU work needs per-iteration device sync semantics the
-# harness does not have, and GPU test traffic must go through gpu-test.sh
-# (recorded in docs/roadmap.md). End-to-end GPU numbers live in docs/mnist-results.md and
-# docs/cnn-results.md instead. Recorded in docs/roadmap.md.
-echo "gpu op-level benchmarks: out of scope for this harness (see docs/roadmap.md)"
+# harness does not have. End-to-end GPU numbers live in docs/dev/mnist-results.md
+# and docs/dev/cnn-results.md instead.
+echo "gpu op-level benchmarks: out of scope for this harness"
 
 echo "results appended to $LOG"

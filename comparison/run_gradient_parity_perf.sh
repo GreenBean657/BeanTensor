@@ -2,7 +2,7 @@
 # comparison/run_gradient_parity_perf.sh — forward+backward performance comparison.
 # Emits the shape plan from the existing forward benchmark, times each
 # differentiable family in both BeanTensor and PyTorch, and writes a Markdown
-# table to docs/gradient-parity.md.
+# table to docs/dev/gradient-parity.md.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -35,7 +35,7 @@ done
 
 VENV="$REPO_ROOT/comparison/.venv/bin/python"
 if [[ ! -x "$VENV" ]]; then
-    MAIN_VENV="/srv/dev/BeanTensor/comparison/.venv/bin/python"
+    MAIN_VENV="$(dirname "$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir)")/comparison/.venv/bin/python"
     if [[ -x "$MAIN_VENV" ]]; then
         VENV="$MAIN_VENV"
     else
@@ -68,8 +68,7 @@ BT_CSV="$REPO_ROOT/comparison/perf-results/bt.csv"
 PT_CSV="$REPO_ROOT/comparison/perf-results/pt.csv"
 
 if [[ "$DEVICE" == "gpu" ]]; then
-    "/srv/dev/BeanTensor/gpu-test.sh" gradient-parity-perf "$BUILD_DIR" -- \
-        "$PERF_BINARY" --shapes "$SHAPES_FILE" --device gpu $SMOKE > "$BT_CSV"
+    "$PERF_BINARY" --shapes "$SHAPES_FILE" --device gpu $SMOKE > "$BT_CSV"
 else
     "$PERF_BINARY" --shapes "$SHAPES_FILE" --device cpu $SMOKE > "$BT_CSV"
 fi
@@ -77,7 +76,7 @@ fi
 PYTHONPATH="$REPO_ROOT" "$VENV" "$REPO_ROOT/comparison/gradient_parity_perf.py" \
     --shapes "$SHAPES_FILE" --device "$DEVICE" $SMOKE > "$PT_CSV"
 
-DOCS_FILE="$REPO_ROOT/docs/gradient-parity.md"
+DOCS_FILE="$REPO_ROOT/docs/dev/gradient-parity.md"
 TABLE_MARKER_START="<!-- perf-results -->"
 TABLE_MARKER_END="<!-- /perf-results -->"
 

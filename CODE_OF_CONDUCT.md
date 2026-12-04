@@ -17,6 +17,6 @@ This applies to the project's own spaces: issues, pull requests, discussions, an
 
 ## Compliance
 
-No rule here is stronger than GitHub's Terms of Use and code of conduct. Something uncovered here isn't fine just because of that - check the platforms rules. None of these rules impact forks or copies, those respect the MIT license. 
+No rule here is stronger than GitHub's Terms of Use and code of conduct. Something uncovered here isn't fine just because of that - check the platform's rules. None of these rules impact forks or copies, those respect the MIT license.
 
-No rule in this conduct file, or anywhere in this repo, dictates how you use this project for personal or commercial ML activities. 
+No rule in this conduct file, or anywhere in this repo, dictates how you use this project for personal or commercial ML activities.

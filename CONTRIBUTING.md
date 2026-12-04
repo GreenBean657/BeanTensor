@@ -10,10 +10,10 @@ Thank you so much for wanting to contribute to this project! I want to keep it g
   - The usage of most LLM's is **allowed for all purposes**, including building your issue/PR, testing it, and even pushing it via MCP/gh.
   - You may **NOT use a model built by Anthropic. This includes but is not limited to Claude in all forms, including Fable, Opus, Haiku, and Sonnet** for the purposes of working on this repository.
     - These models have been confirmed to contain aggressive safeguarding and bias, as well as have been known for subtle sabotage of ML projects. This rule is to protect this repository from a tainted commit.
-  - You must still review the LLM's work. If it's touching areas you don't understand, or the diff is too massive, ask questions to your LLM or get tests added - don't suggest without good confidence. 
+  - You must still review the LLM's work. If it's touching areas you don't understand, or the diff is too massive, ask questions to your LLM or get tests added - don't suggest without good confidence.
 
 - Any commit touching sensitive areas should be adding tests.
-    
+
 ## Project conventions
 - CUDA and HIP backends should always remain separate twins, do not HIP-only unify. A change to one should be mirrored to the other, and they must stay behaviorally identical. (compute widths, narrowing, NaN rules.)
 - CPU buffers go through [`bt_aligned_alloc`](Helpers/Alloc.h) — raw `aligned_alloc` is banned, and auto-enforced by [`Verifications/aligned_alloc_banned.sh`](Verifications/aligned_alloc_banned.sh)
@@ -46,8 +46,7 @@ Here is a example file Doxygen comment, it goes at the top of all new files.
 
 
 ### Special Note, for versioning of files.
-*@version*: The format is `MAJOR.MINOR.PATCH`, where patch is optional and files start at `0.1`.
-You bump always, if you adjust anything in the file. Here's how:
+*@version*: The format is `MAJOR.MINOR.PATCH`, where patch is optional and files start at `0.1`. You bump always, if you adjust anything in the file. Here's how:
 
 `MAJOR`: Contract changing, massive function additions/deletion, entry points moved or renamed for the API, caller behavior has been modified. Major going up resets minor and patch back to zero.
 
@@ -63,6 +62,12 @@ You bump always, if you adjust anything in the file. Here's how:
 - Locals initialized from a bare numeric literal must use a typed alias, `auto total = float64_t{0.0};` instead of `auto x = 0.0`.
 - CPU feature checks go through `IncludedCPUFeatures()`.
 - GPU conversion kernels must match the CPU dispatcher's clamp/flag semantics fully. Divergence is a bug.
+- Public headers under `Module/`, `Random/`, `Data/`, `Metrics/`, and `Serialization/` must stay bindable to Python, enforced in [`Verifications/bind_clean_public_api.sh`](Verifications/bind_clean_public_api.sh).
+  - No non-const references to fundamental / fixed width alias types, or `std::optional`. No mutable pointer parameters or function pointers, and no C-style `...` parameters.
+  - Deliberate exceptions get wrapped. Refer to examples:
+    - `Module::named_parameters()`'s `Tensor*` pairs.
+    - `BatchNorm::running_stats()`'s const pair,
+    - `DataLoader::Iterator`'s dereference (where bindings use `next_batch()`).
 - Never call `sync()` inside a pool worker, it will deadlock. Blocking waits belong on user threads.
 - If you claim a size/layout/ABI fact, Verify it (compile + offsetof/static_assert).
 
@@ -72,5 +77,7 @@ You bump always, if you adjust anything in the file. Here's how:
 - Sign your commits, in full, with an SSH key. A PR which had multiple commits before the merge should have every commit signed. Unsigned commits cannot be used.
 
 ## Issues
-
-Use the issue templates. A minimal reproducer plus exact backend/toolchain versions beats a long description. Security problems go through the Security tab, never a public issue — see [SECURITY.md](SECURITY.md).
+- Please look for your issue in the reported issues. If it's there, don't open a new one, comment on that.
+- One major issue per PR, when possible. "X, which causes Y, Z" is fine, but "X, Y, Z" is not when they have no relation.
+- Follow the template.
+- Security problems go through the Security tab, never a public issue, see [SECURITY.md](SECURITY.md).

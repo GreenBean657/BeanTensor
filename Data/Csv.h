@@ -13,12 +13,12 @@
  * while empty cells in categorical columns are an error; blank lines are
  * skipped.
  * @internal
- * Scope ruling (docs/roadmap.md): CSV is the supported standard data format
+ * Scope ruling (docs/architecture.md, CSV datasets): CSV is the supported standard data format
  * for this task; the MNIST IDX reader stays demo-private and formats like
  * Parquet or Arrow are out of scope.
  * @endinternal
- * @version 0.1.1
- * @date 2026-12-03
+ * @version 0.1.2
+ * @date 2026-12-04
  */
 #pragma once
 

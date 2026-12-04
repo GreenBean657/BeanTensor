@@ -1,27 +1,13 @@
 # PyTorch gradient parity harness
 
-This harness verifies that BeanTensor’s autograd produces the same gradients as
-PyTorch for identical graphs built from identical raw inputs. It is a
-regression gate: the C++ driver emits per-case data and a text manifest, and the
-Python driver rebuilds each graph in PyTorch and compares every gradient with
-NaN/Inf checks and blind tolerances.
+This harness verifies that BeanTensor’s autograd produces the same gradients as PyTorch for identical graphs built from identical raw inputs. It is a regression gate: the C++ driver emits per-case data and a text manifest, and the Python driver rebuilds each graph in PyTorch and compares every gradient with NaN/Inf checks and blind tolerances.
 
 ## How it works
 
-- **C++ driver**: `comparison/gradient_parity.cpp` builds each parity case from
-  deterministic random little-endian tensors, runs `backward()`, and writes the
-  input tensors and every parameter gradient to `comparison/generated-data/`.
-  A `manifest.txt` lists the case tolerances and tensor metadata.
-- **Python driver**: `comparison/gradient_parity.py` parses the manifest, loads
-  the raw bytes into PyTorch tensors, reconstructs the same graph, and compares
-  each gradient. It fails loudly on the first mismatch, printing the worst
-  element and max abs/rel error.
-- **Negative controls**: `--perturb <gradient>` scales one PyTorch gradient by
-  `1.1x` to prove the harness would catch a real drift; `--corrupt-manifest`
-  proves manifest parsing is guarded.
+- **C++ driver**: `comparison/gradient_parity.cpp` builds each parity case from deterministic random little-endian tensors, runs `backward()`, and writes the input tensors and every parameter gradient to `comparison/generated-data/`. A `manifest.txt` lists the case tolerances and tensor metadata.
+- **Python driver**: `comparison/gradient_parity.py` parses the manifest, loads the raw bytes into PyTorch tensors, reconstructs the same graph, and compares each gradient. It fails loudly on the first mismatch, printing the worst element and max abs/rel error.
+- **Negative controls**: `--perturb <gradient>` scales one PyTorch gradient by `1.1x` to prove the harness would catch a real drift; `--corrupt-manifest` proves manifest parsing is guarded.
 - **Runner**: `comparison/run_gradient_parity.sh` ties the two sides together.
-  GPU runs are routed through `/srv/dev/BeanTensor/gpu-test.sh` so they respect
-  the shared GPU lock.
 
 ## Cases
 
@@ -42,19 +28,15 @@ NaN/Inf checks and blind tolerances.
 # CPU (requires a PyTorch venv at comparison/.venv)
 bash comparison/run_gradient_parity.sh --build-dir scratch/build-cpu --device cpu
 
-# CUDA (must go through gpu-test.sh)
+# CUDA
 bash comparison/run_gradient_parity.sh --build-dir scratch/build-cuda --device gpu
 ```
 
 ## Performance: forward + backward
 
-The same shape plan used by the forward op benchmark
-(`BeanTensorV5Benchmarks --emit-shapes`) is timed with one forward pass and one
-backward pass per row. `argmax` and `Tensor::max()` are omitted because they are
-not wired into the autograd graph.
+The same shape plan used by the forward op benchmark (`BeanTensorV5Benchmarks --emit-shapes`) is timed with one forward pass and one backward pass per row. `argmax` and `Tensor::max()` are omitted because they are not wired into the autograd graph.
 
-<!-- perf-results -->
-_Generated 2026-11-14 17:21 UTC_
+<!-- perf-results --> _Generated 2026-11-14 17:21 UTC_
 
 | family | op | dims | BeanTensor ms | PyTorch ms | ratio |
 |---|---|---:|---:|---:|---:|

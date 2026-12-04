@@ -1,21 +1,12 @@
 # Python API
 
-The opt-in `beantensor` extension module (`Bindings/pybind_module.cpp`, built with
-`-DBUILD_PYTHON_BINDINGS=ON`, pybind11 >= 3.0 from pip) exposes the training
-surface the repository's Python programs use: `python/digits.py` and
-`python/cnn.py` replay the C++ MNIST demos through it, and `python/btui.py`
-builds an interactive training TUI on top of it. This page is the reference for
-that module; `bt.__version__` is `"0.1"`.
+The opt-in `beantensor` extension module (`Bindings/pybind_module.cpp`, built with `-DBUILD_PYTHON_BINDINGS=ON`, pybind11 >= 3.0 from pip) exposes the training surface the repository's Python programs use: `python/digits.py` and `python/cnn.py` replay the C++ MNIST demos through it, and `python/btui.py` builds an interactive training TUI on top of it. This page is the reference for that module; `bt.__version__` is `"0.1"`.
 
-Everything below was checked against `Bindings/pybind_module.cpp` — signatures,
-parameter names, and defaults are the real ones. If a feature you expect is not
-listed, see [Not yet bound](#not-yet-bound).
+Everything below was checked against `Bindings/pybind_module.cpp` — signatures, parameter names, and defaults are the real ones. If a feature you expect is not listed, see [Not yet bound](#not-yet-bound).
 
 ## Build and run requirements
 
-You need one Python 3 interpreter with development headers (Debian/Ubuntu:
-`python3-dev`), a venv holding `pybind11 >= 3.0` and `numpy`, and a build
-configured with `-DBUILD_PYTHON_BINDINGS=ON`:
+You need one Python 3 interpreter with development headers (Debian/Ubuntu: `python3-dev`), a venv holding `pybind11 >= 3.0` and `numpy`, and a build configured with `-DBUILD_PYTHON_BINDINGS=ON`:
 
 ```bash
 python3 -m venv .venv
@@ -27,59 +18,29 @@ cmake -B <build-dir> -S . -DUSE_CUDA=OFF -DUSE_HIP=OFF \
 cmake --build <build-dir> --target beantensor
 ```
 
-Pass both backend flags explicitly so the CMake default never picks one for you
-(`-DUSE_CUDA=ON -DUSE_HIP=OFF` for CUDA, `-DUSE_HIP=ON -DUSE_CUDA=OFF` for
-ROCm). The build produces `beantensor` as a shared object under
-`<build-dir>/Bindings`; put that directory on `PYTHONPATH` to import it:
+Pass both backend flags explicitly so the CMake default never picks one for you (`-DUSE_CUDA=ON -DUSE_HIP=OFF` for CUDA, `-DUSE_HIP=ON -DUSE_CUDA=OFF` for ROCm). The build produces `beantensor` as a shared object under `<build-dir>/Bindings`; put that directory on `PYTHONPATH` to import it:
 
 ```bash
 PYTHONPATH=<build-dir>/Bindings python3 -c "import beantensor as bt; print(bt.__version__)"
 ```
 
-`numpy` is required at runtime for the array interop functions. Everything else
-in this document is stdlib-plus-`beantensor`.
+`numpy` is required at runtime for the array interop functions. Everything else in this document is stdlib-plus-`beantensor`.
 
-A CPU-only build rejects every `Device.GPU` use with `RuntimeError`; a
-CUDA/HIP build trains on GPU by passing `bt.Device.GPU` where a `device`
-argument is documented below. See [`docs/architecture.md`](architecture.md) for
-backend semantics.
+A CPU-only build rejects every `Device.GPU` use with `RuntimeError`; a CUDA/HIP build trains on GPU by passing `bt.Device.GPU` where a `device` argument is documented below. See [`docs/architecture.md`](architecture.md) for backend semantics.
 
 ## Conventions
 
-Read these before the tables; they are the engine's rules, and the bindings
-preserve them rather than paper over them.
+Read these before the tables; they are the engine's rules, and the bindings preserve them rather than paper over them.
 
-- **Asynchronous execution.** Tensor ops queue onto a thread pool and return
-  immediately; errors surface at `sync()`. `item()`, `to_numpy()`,
-  `write_numpy()`, and `evaluate()` sync for you (and release the GIL across
-  the wait, so other Python threads stay responsive). `convert_dtype()` is
-  asynchronous: the dtype flips when the queued conversion finalizes, so sync
-  before asserting `dtype` or feeding the result into the next op.
-- **Exceptions.** Engine errors arrive as `RuntimeError` carrying the engine
-  message; binding-side validation (contiguity, dtype/shape mismatch, byte
-  counts) raises `ValueError`. A rejected `write_numpy()` leaves the payload
-  untouched.
-- **Graph lifetime.** A module's output joins the computation graph through
-  the module's parameters and the input (borrowed raw pointers), so
-  `backward()` a module's output BEFORE calling `forward()` on that module
-  again — every `forward()` drops the previous pass's intermediates. The
-  natural loop order (forward, loss, backward, step, `zero_grad()`) satisfies
-  it. Graph-output tensors pin their parents alive from Python, so deleting
-  the Python-side temporaries (input, logits, even the module) is safe while
-  the loss you backward from stays referenced.
-- **Determinism.** `bt.set_seed(n)` seeds the process-wide generator that
-  weight initialization and shuffling draw from. Layers draw one init seed per
-  layer in construction order, so construct layers as separate statements in
-  layer order — a one-expression `bt.Sequential([...])` around bare factory
-  calls leaves the draw order to argument evaluation order. A Python loop that
-  replays a C++ program call-for-call reproduces it bit-for-bit (CPU builds).
-- **`to()` is in-place and blocking** (syncs before returning) and returns
-  `None`: `x.to(bt.Device.GPU)` moves `x`, it does not produce a new tensor.
+- **Asynchronous execution.** Tensor ops queue onto a thread pool and return immediately; errors surface at `sync()`. `item()`, `to_numpy()`, `write_numpy()`, and `evaluate()` sync for you (and release the GIL across the wait, so other Python threads stay responsive). `convert_dtype()` is asynchronous: the dtype flips when the queued conversion finalizes, so sync before asserting `dtype` or feeding the result into the next op.
+- **Exceptions.** Engine errors arrive as `RuntimeError` carrying the engine message; binding-side validation (contiguity, dtype/shape mismatch, byte counts) raises `ValueError`. A rejected `write_numpy()` leaves the payload untouched.
+- **Graph lifetime.** A module's output joins the computation graph through the module's parameters and the input (borrowed raw pointers), so `backward()` a module's output BEFORE calling `forward()` on that module again — every `forward()` drops the previous pass's intermediates. The natural loop order (forward, loss, backward, step, `zero_grad()`) satisfies it. Graph-output tensors pin their parents alive from Python, so deleting the Python-side temporaries (input, logits, even the module) is safe while the loss you backward from stays referenced.
+- **Determinism.** `bt.set_seed(n)` seeds the process-wide generator that weight initialization and shuffling draw from. Layers draw one init seed per layer in construction order, so construct layers as separate statements in layer order — a one-expression `bt.Sequential([...])` around bare factory calls leaves the draw order to argument evaluation order. A Python loop that replays a C++ program call-for-call reproduces it bit-for-bit (CPU builds).
+- **`to()` is in-place and blocking** (syncs before returning) and returns `None`: `x.to(bt.Device.GPU)` moves `x`, it does not produce a new tensor.
 
 ## Quickstart
 
-A complete, copy-paste program: a tiny MLP trained a few steps on synthetic
-data, printing the loss. No dataset download needed.
+A complete, copy-paste program: a tiny MLP trained a few steps on synthetic data, printing the loss. No dataset download needed.
 
 ```python
 import numpy as np
@@ -115,16 +76,11 @@ for step in range(30):
         print(f"step {step:2d}  loss {loss.item():.6f}")
 ```
 
-The printed loss decreases over the 30 steps and is bit-reproducible across
-runs of the same build with the same seed. Real-data versions of this loop:
-`python/digits.py`
-(MNIST MLP) and `python/cnn.py` (MNIST CNN), both runnable with
-`PYTHONPATH=<build-dir>/Bindings`.
+The printed loss decreases over the 30 steps and is bit-reproducible across runs of the same build with the same seed. Real-data versions of this loop: `python/digits.py` (MNIST MLP) and `python/cnn.py` (MNIST CNN), both runnable with `PYTHONPATH=<build-dir>/Bindings`.
 
 ## Tensors
 
-Create tensors with the two static factories — there is no shape-only
-constructor (see [Not yet bound](#not-yet-bound)).
+Create tensors with the two static factories — there is no shape-only constructor (see [Not yet bound](#not-yet-bound)).
 
 ### Creation and NumPy interop
 
@@ -181,11 +137,7 @@ accuracy = mask.mean().item()           # mean consumes the mask directly
 
 ## Modules
 
-Layer factories are module-level functions returning `bt.Module` handles (the
-holder transfers into `Sequential`, so temporaries are fine). Every factory
-argument is required — there are no defaults. `dtype` is the parameter dtype
-(`bt.DType.Float32` in all shipped demos) and `device` is where the parameters
-live.
+Layer factories are module-level functions returning `bt.Module` handles (the holder transfers into `Sequential`, so temporaries are fine). Every factory argument is required — there are no defaults. `dtype` is the parameter dtype (`bt.DType.Float32` in all shipped demos) and `device` is where the parameters live.
 
 | Factory | Signature | Notes |
 |---|---|---|
@@ -201,8 +153,7 @@ live.
 
 ### Module methods
 
-Every layer factory product and `bt.load`'s return shares the abstract
-`bt.Module` type:
+Every layer factory product and `bt.load`'s return shares the abstract `bt.Module` type:
 
 | Member | Signature | Notes |
 |---|---|---|
@@ -266,9 +217,7 @@ loader = bt.DataLoader(train_x, train_y, batch=100, shuffle=True, seed=1234, dro
 
 ### CSV datasets
 
-`bt.CsvOptions()` is default-constructed, then three bound fields depart from
-the engine defaults (the rest — automatic header/delimiter detection,
-last-column labels, `KeepNaN` nulls — stay):
+`bt.CsvOptions()` is default-constructed, then three bound fields depart from the engine defaults (the rest — automatic header/delimiter detection, last-column labels, `KeepNaN` nulls — stay):
 
 | Field | Type | Notes |
 |---|---|---|
@@ -276,11 +225,7 @@ last-column labels, `KeepNaN` nulls — stay):
 | `nulls` | `bt.CsvNullPolicy` | `KeepNaN` (default), `Error`, `FillMean`, `FillMedian`, `FillConstant`. |
 | `normalize` | `bt.CsvNormalize` | `MinMax`, `Standardize`, or `None`. Quirk: `None` is not a dotted-access name in Python syntax — reach it with `getattr(bt.CsvNormalize, "None")`. |
 
-`bt.load_csv(path, opts)` returns a `CsvDataset` with readonly fields:
-`features` (`{N, F}` in `feature_dtype`), `labels` (`{N}` Int32 class ids in
-first-seen order), `feature_names`, `label_names` (id → original string),
-`null_count`, and the NaN-skipped per-column stats `column_min`,
-`column_max`, `column_mean` (plain lists). Details and error taxonomy:
+`bt.load_csv(path, opts)` returns a `CsvDataset` with readonly fields: `features` (`{N, F}` in `feature_dtype`), `labels` (`{N}` Int32 class ids in first-seen order), `feature_names`, `label_names` (id → original string), `null_count`, and the NaN-skipped per-column stats `column_min`, `column_max`, `column_mean` (plain lists). Details and error taxonomy:
 [`docs/architecture.md`](architecture.md) § CSV datasets.
 
 ```python
@@ -294,20 +239,13 @@ loader = bt.DataLoader(ds.features, ds.labels, 32)
 
 ## Optimizers
 
-There are no optimizer objects — the update rules are methods on `Module`
-(walking the whole subtree) over the gradients `backward()` accumulated into
-each parameter:
+There are no optimizer objects — the update rules are methods on `Module` (walking the whole subtree) over the gradients `backward()` accumulated into each parameter:
 
-- `net.adam_step(lr, beta1, beta2, epsilon)` — Adam; moment state is keyed by
-  parameter identity and never reallocated, and `Tensor.adam_step_count()`
-  exposes the per-parameter step counter (`None` until stepped).
-- `net.sgd_step(lr)` — plain SGD; parameters without an accumulated gradient
-  are skipped by both rules.
+- `net.adam_step(lr, beta1, beta2, epsilon)` — Adam; moment state is keyed by parameter identity and never reallocated, and `Tensor.adam_step_count()` exposes the per-parameter step counter (`None` until stepped).
+- `net.sgd_step(lr)` — plain SGD; parameters without an accumulated gradient are skipped by both rules.
 - `net.zero_grad()` — clears the accumulated gradients between steps.
 
-The standard loop is `zero_grad()` → `forward()` → loss → `backward(grad_dtype)`
-→ step. The `backward` argument sets the gradient dtype for that call — there is
-no global default; the demos pass `bt.DType.Float32`.
+The standard loop is `zero_grad()` → `forward()` → loss → `backward(grad_dtype)` → step. The `backward` argument sets the gradient dtype for that call — there is no global default; the demos pass `bt.DType.Float32`.
 
 ## Checkpoints (.bt)
 
@@ -345,9 +283,7 @@ accuracy, mean_loss = bt.evaluate(restored, test_loader)
 
 ## dtype and device reference
 
-`bt.DType` exposes all fifteen engine dtypes. Eleven have NumPy-native
-counterparts and work with `from_numpy`/`to_numpy`/`write_numpy`; the packed
-and sub-byte dtypes only exist on the raw-bytes path.
+`bt.DType` exposes all fifteen engine dtypes. Eleven have NumPy-native counterparts and work with `from_numpy`/`to_numpy`/`write_numpy`; the packed and sub-byte dtypes only exist on the raw-bytes path.
 
 | `bt.DType` member | NumPy counterpart | Notes |
 |---|---|---|
@@ -367,47 +303,20 @@ and sub-byte dtypes only exist on the raw-bytes path.
 | `UInt64` | `uint64` | |
 | `Int4x2` | — | Two signed 4-bit lanes per byte; bytes only. |
 
-`bt.Device` has exactly two members: `CPU` and `GPU` (single-GPU scope; there
-is no multi-device API). `bt.CheckpointLevel`: `Weights`, `WeightsAndGrads`,
-`Full`. `item()` supports only `Float32`, `Float64`, `Int32`, `Int64`.
+`bt.Device` has exactly two members: `CPU` and `GPU` (single-GPU scope; there is no multi-device API). `bt.CheckpointLevel`: `Weights`, `WeightsAndGrads`, `Full`. `item()` supports only `Float32`, `Float64`, `Int32`, `Int64`.
 
 ## btui
 
-`python/btui.py` is a standalone interactive training TUI over this module —
-an editable layer stack, data-source and hyperparameter panels, live loss
-graph, CPU-pool panel, and `.bt` checkpoint save/load/export-import keys — with
-a headless replay mode for tests. Run `python3 python/btui.py` (MNIST IDX files
-from `./fetch_mnist.sh` required for the built-in sources; `--data-dir`
-overrides). Full behavior description: [`docs/architecture.md`](architecture.md)
-§ btui. Its logic and UI are covered by `tests/btui_logic_tests.py` and
-`tests/btui_ui_tests.py`.
+`python/btui.py` is a standalone interactive training TUI over this module — an editable layer stack, data-source and hyperparameter panels, live loss graph, CPU-pool panel, and `.bt` checkpoint save/load/export-import keys — with a headless replay mode for tests. Run `python3 python/btui.py` (MNIST IDX files from `./fetch_mnist.sh` required for the built-in sources; `--data-dir` overrides). Usage guide: [`docs/btui.md`](btui.md). Its logic and UI are covered by `tests/btui_logic_tests.py` and `tests/btui_ui_tests.py`.
 
 ## Not yet bound
 
-The engine has these capabilities; the Python surface deliberately does not
-(yet). Workarounds noted where one exists:
+The engine has these capabilities; the Python surface deliberately does not (yet). Workarounds noted where one exists:
 
-- **Tensor math beyond `add`.** `sub`/`mul`/`div`/`pow`, `matmul`/`bias_add`,
-  `exp`/`log`/`sum`, and the `relu`/`sigmoid`/`tanh`/`gelu`/`softmax` tensor
-  methods are engine-side only. Use the corresponding `Module` layers for the
-  bound activations.
-- **Other losses.** `mse` and `bce`/`bce_with_logits` (and the `mse_loss`
-  module entry point) are engine-side only; `softmax_cross_entropy` is the one
-  bound loss.
-- **Tensor creation and views.** No shape-only constructor and no
-  `zeros`/`ones`/`full`/`rand` factories — `from_numpy`/`from_bytes` are the
-  only creation paths. No `clone`, `reshape`/`slice`/`split`/`cat`,
-  `index_select`/`gather`, element access (`at`/`set`), or `requires_grad`
-  control from Python; no `Tensor.grad` readback (gradients are observable only
-  through optimizer steps and `WeightsAndGrads`/`Full` checkpoints).
-  `argmax_lanes` (packed-logit class indices) is not bound either.
-- **Modules.** Engine-side `Sigmoid`, `Tanh`, `Softmax`, and `AvgPool2d` have
-  no Python factories.
-- **Optimizers.** No optimizer objects, state dicts, or schedulers;
-  `GradScaler` (mixed-precision loop utility) is not bound.
-- **Engine internals.** Kernel autotuning (`KernelTune::autotune`), the OOM
-  policy configuration, CPU-feature queries, and `named_children` /
-  `parameter_count` style tree introspection are C++-only. Architecture
-  introspection from Python is `export_spec`.
-- **NumPy interop for `BFloat16`/`BFloat16x2`/`Float16x2`/`Int4x2`.** By
-  design: use `from_bytes`/`to_bytes`.
+- **Tensor math beyond `add`.** `sub`/`mul`/`div`/`pow`, `matmul`/`bias_add`, `exp`/`log`/`sum`, and the `relu`/`sigmoid`/`tanh`/`gelu`/`softmax` tensor methods are engine-side only. Use the corresponding `Module` layers for the bound activations.
+- **Other losses.** `mse` and `bce`/`bce_with_logits` (and the `mse_loss` module entry point) are engine-side only; `softmax_cross_entropy` is the one bound loss.
+- **Tensor creation and views.** No shape-only constructor and no `zeros`/`ones`/`full`/`rand` factories — `from_numpy`/`from_bytes` are the only creation paths. No `clone`, `reshape`/`slice`/`split`/`cat`, `index_select`/`gather`, element access (`at`/`set`), or `requires_grad` control from Python; no `Tensor.grad` readback (gradients are observable only through optimizer steps and `WeightsAndGrads`/`Full` checkpoints). `argmax_lanes` (packed-logit class indices) is not bound either.
+- **Modules.** Engine-side `Sigmoid`, `Tanh`, `Softmax`, and `AvgPool2d` have no Python factories.
+- **Optimizers.** No optimizer objects, state dicts, or schedulers; `GradScaler` (mixed-precision loop utility) is not bound.
+- **Engine internals.** Kernel autotuning (`KernelTune::autotune`), the OOM policy configuration, CPU-feature queries, and `named_children` / `parameter_count` style tree introspection are C++-only. Architecture introspection from Python is `export_spec`.
+- **NumPy interop for `BFloat16`/`BFloat16x2`/`Float16x2`/`Int4x2`.** By design: use `from_bytes`/`to_bytes`.

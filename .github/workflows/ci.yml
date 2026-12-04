@@ -1,8 +1,7 @@
 # CI — CPU build + test matrix.
 # HIP/CUDA jobs intentionally absent: GitHub-hosted runners have no AMD/NVIDIA
-# GPUs, and this project's HIP test runs require the flock-serialized desktop
-# GPU gate (see gpu-test.sh and the project build notes). Compile/run coverage for GPU backends
-# stays local until a self-hosted runner exists.
+# GPUs. Compile/run coverage for GPU backends stays local until a self-hosted
+# runner exists.
 name: ci
 
 permissions:

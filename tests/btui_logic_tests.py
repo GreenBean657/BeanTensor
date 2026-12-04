@@ -448,7 +448,7 @@ class DeviceConfigTest(unittest.TestCase):
 class GpuPathTest(unittest.TestCase):
     """GPU-path coverage. Runs for real only on a GPU-backend build — the
     probe gates it, so the CPU build's ctest reports SKIPPED; the CUDA
-    build's ctest executes it (under the gpu-test wrapper)."""
+    build's ctest executes it."""
 
     @classmethod
     def setUpClass(cls):

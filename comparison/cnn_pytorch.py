@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PyTorch counterpart of the BeanTensor CNN MNIST demo (demos/cnn.cpp).
 
-Same architecture, optimizer, epochs, and batch size so docs/cnn-results.md
+Same architecture, optimizer, epochs, and batch size so docs/dev/cnn-results.md
 can apply the project pass bar (BeanTensor >= PyTorch - 1pp) on the same
 machine. Downloads MNIST through torchvision into ./datasets/mnist-torch
 (kept separate from the demo's uncompressed IDX files).

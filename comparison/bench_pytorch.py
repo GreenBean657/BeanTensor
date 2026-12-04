@@ -3,7 +3,7 @@
 
 Reads the shape plan emitted by `benchmark --emit-shapes` (default
 benchmark/shapes.txt) and times the identical ops at the identical sizes, so
-docs/benchmarks.md can put BeanTensor and PyTorch numbers side by side.
+docs/dev/benchmarks.md can put BeanTensor and PyTorch numbers side by side.
 Intentionally dependency-free beyond torch: parsing the shape file replaces
 sharing size logic across languages.
 
