@@ -1,4 +1,3 @@
-[![XERJ Corpus Hub contributor](https://hub.xerj.org/contributors/GreenBean657/badge.svg)](https://hub.xerj.org/contributors/GreenBean657)
 [![YES: AI](https://raw.githubusercontent.com/GreenBean657/pro-ai-badge/master/badge.png)](https://github.com/GreenBean657/pro-ai-badge)
 
 # BeanTensor
