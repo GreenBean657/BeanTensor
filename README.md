@@ -49,6 +49,8 @@ cmake -B build -S . -DBUILD_PYTHON_BINDINGS=ON -DPython3_EXECUTABLE=$PWD/.venv/b
 
 On Windows, activate the venv before running CMake instead of passing `-DPython3_EXECUTABLE`.
 
+For CPU-only Python use, `pip install beantensor` gets you a prebuilt wheel with none of the above.
+
 **CUDA backend toolchain (Linux):** requires nvcc 12.9 or newer. The default architecture list is `70 75 86`; CUDA 13 dropped sm_70 (Volta), so on 13.x pass a list without it (e.g. `-DCMAKE_CUDA_ARCHITECTURES="75;86"`) — the configure stops with a clear error if 70 is requested on 13.x. On CUDA 12.9 with glibc ≥ 2.41 (Ubuntu 25.10+, Fedora 42+, current Arch) you must apply a one-time 6-line patch to a CUDA toolkit header; the build verification fails and prints the exact command if it is missing. See [CUDA_GLIBC_PATCH.md](CUDA_GLIBC_PATCH.md) for what the patch does and why it is safe.
 
 **HIP/ROCm backend toolchain (Linux):** requires ROCm with `hip` and `rocblas`.

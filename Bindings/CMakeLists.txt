@@ -52,3 +52,8 @@ endif ()
 # The root CMakeLists registers the bindings_smoke ctest when the option is
 # on; hand the interpreter path up so the test runs the same Python.
 set(BEANTENSOR_PYTHON3_EXECUTABLE "${Python3_EXECUTABLE}" PARENT_SCOPE)
+
+# Only artifact with an install() rule in the project, so the wheel that
+# scikit-build-core assembles from `cmake --install` ships exactly this module.
+# RUNTIME covers the Windows .pyd, LIBRARY the Unix .so.
+install(TARGETS beantensor LIBRARY DESTINATION . RUNTIME DESTINATION .)
