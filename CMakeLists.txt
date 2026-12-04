@@ -1985,6 +1985,8 @@ if(USE_STRIX_HALO)
     target_compile_definitions(BeanTensorV5Core PRIVATE USE_STRIX_HALO)
 endif()
 
+option(BEANTENSOR_VERIFY "Run the Verifications/*.sh hygiene checks on every build (requires a git work tree)" ON)
+if (BEANTENSOR_VERIFY)
 add_custom_target(verify ALL
         COMMAND bash ${CMAKE_SOURCE_DIR}/Verifications/run_all.sh ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR}
         COMMENT "running verifications"
@@ -1994,6 +1996,7 @@ if(TARGET BeanTensorV5)
     add_dependencies(BeanTensorV5 verify)
 endif()
 add_dependencies(BeanTensorV5Core verify)
+endif()
 
 find_package(Doxygen QUIET)
 if(DOXYGEN_FOUND)

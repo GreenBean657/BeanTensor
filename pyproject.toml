@@ -18,4 +18,4 @@ Repository = "https://github.com/GreenBean657/BeanTensor"
 [tool.scikit-build]
 minimum-version = "build-system.requires"
 build-dir = "scratch/skc-build/{wheel_tag}"
-cmake.args = ["-DBUILD_PYTHON_BINDINGS=ON", "-DBUILD_TESTING=OFF", "-DBUILD_DEMOS=OFF"]
+cmake.args = ["-DBUILD_PYTHON_BINDINGS=ON", "-DBUILD_TESTING=OFF", "-DBUILD_DEMOS=OFF", "-DBEANTENSOR_VERIFY=OFF"]
