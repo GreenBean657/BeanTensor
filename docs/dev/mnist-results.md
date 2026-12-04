@@ -31,7 +31,7 @@ PyTorch CUDA is not available in the reference environment used for this run (`t
 ```bash
 cd <your-beantensor-clone>
 ./fetch_mnist.sh
-cmake -B build-cpu -S . -DUSE_CUDA=OFF -DUSE_HIP=OFF -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -G Ninja
+cmake -B build-cpu -S . -DBEANTENSOR_BACKEND=CPU -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -G Ninja
 cmake --build build-cpu --target BeanTensorV5 --parallel
 ./build-cpu/BeanTensorV5
 ```
@@ -41,7 +41,7 @@ cmake --build build-cpu --target BeanTensorV5 --parallel
 ```bash
 cd <your-beantensor-clone>
 ./fetch_mnist.sh
-cmake -B build-cpu -S . -DUSE_CUDA=OFF -DUSE_HIP=OFF -DBUILD_TESTING=ON -DBUILD_PYTHON_BINDINGS=ON -DCMAKE_BUILD_TYPE=Release -G Ninja
+cmake -B build-cpu -S . -DBEANTENSOR_BACKEND=CPU -DBUILD_TESTING=ON -DBUILD_PYTHON_BINDINGS=ON -DCMAKE_BUILD_TYPE=Release -G Ninja
 cmake --build build-cpu --target beantensor --parallel
 PYTHONPATH=build-cpu/Bindings python3 python/digits.py
 ```
@@ -53,7 +53,7 @@ PYTHONPATH=build-cpu/Bindings python3 python/digits.py
 ```bash
 cd <your-beantensor-clone>
 ./fetch_mnist.sh
-cmake -B build-cuda -S . -DUSE_CUDA=ON -DUSE_HIP=OFF -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -G Ninja
+cmake -B build-cuda -S . -DBEANTENSOR_BACKEND=CUDA -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -G Ninja
 cmake --build build-cuda --target BeanTensorV5 --parallel
 ctest --test-dir build-cuda -L mnist -V
 ```

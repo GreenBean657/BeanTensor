@@ -6,7 +6,7 @@ This page is a complete, copy-paste MNIST training example. It mirrors the repos
 
 ```bash
 cd <your-beantensor-clone>
-cmake -B build-cpu -S . -DUSE_CUDA=OFF -DUSE_HIP=OFF -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+cmake -B build-cpu -S . -DBEANTENSOR_BACKEND=CPU -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build-cpu --target BeanTensorV5Core --parallel
 ```
 

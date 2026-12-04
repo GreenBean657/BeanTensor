@@ -32,8 +32,8 @@ done
 # pass), printing two sets of identically-shaped epoch lines that grep cannot
 # attribute to a side — the diff would see 6 C++ lines against 3 Python lines
 # and could never pass. CMake sets BT_GPU_BACKEND=1 on this test exactly when
-# USE_CUDA or USE_HIP was ON at configure time, so the skip is hermetic: no
-# hardware probing, and CPU-only builds never see the variable.
+# BEANTENSOR_BACKEND was CUDA or HIP at configure time, so the skip is
+# hermetic: no hardware probing, and CPU-only builds never see the variable.
 if [[ "${BT_GPU_BACKEND:-0}" == "1" ]]; then
     echo "SKIP: GPU-backend build; the C++ demo emits CPU and GPU epoch lines that this diff cannot separate"
     exit 0

@@ -29,7 +29,7 @@ Epoch detail (BeanTensor CPU): epoch 1 → 96.67%, epoch 2 → 97.78%. GPU runs:
 
 ```bash
 ./fetch_mnist.sh
-cmake -B build-cpu -S . -DUSE_CUDA=OFF -DUSE_HIP=OFF -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -G Ninja
+cmake -B build-cpu -S . -DBEANTENSOR_BACKEND=CPU -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -G Ninja
 cmake --build build-cpu --target BeanTensorV5CNN --parallel
 ./build-cpu/BeanTensorV5CNN            # full set, CPU
 # PyTorch counterpart (same architecture/optimizer/epochs):

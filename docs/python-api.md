@@ -12,13 +12,13 @@ You need one Python 3 interpreter with development headers (Debian/Ubuntu: `pyth
 python3 -m venv .venv
 .venv/bin/python -m pip install "pybind11>=3.0" numpy
 
-cmake -B <build-dir> -S . -DUSE_CUDA=OFF -DUSE_HIP=OFF \
+cmake -B <build-dir> -S . -DBEANTENSOR_BACKEND=CPU \
       -DBUILD_PYTHON_BINDINGS=ON -DCMAKE_BUILD_TYPE=Release -G Ninja \
       -DPython3_EXECUTABLE=$PWD/.venv/bin/python
 cmake --build <build-dir> --target beantensor
 ```
 
-Pass both backend flags explicitly so the CMake default never picks one for you (`-DUSE_CUDA=ON -DUSE_HIP=OFF` for CUDA, `-DUSE_HIP=ON -DUSE_CUDA=OFF` for ROCm). The build produces `beantensor` as a shared object under `<build-dir>/Bindings`; put that directory on `PYTHONPATH` to import it:
+`-DBEANTENSOR_BACKEND=CUDA` selects the CUDA backend and `HIP` selects ROCm; the default `CPU` needs no flag. The build produces `beantensor` as a shared object under `<build-dir>/Bindings`; put that directory on `PYTHONPATH` to import it:
 
 ```bash
 PYTHONPATH=<build-dir>/Bindings python3 -c "import beantensor as bt; print(bt.__version__)"

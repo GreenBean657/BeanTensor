@@ -1,6 +1,6 @@
 # CUDA 12.9 + glibc >= 2.41: the math_functions.h patch
 
-Building BeanTensor's CUDA backend (`-DUSE_CUDA=ON`) on a current Linux distro requires patching one CUDA toolkit header. This doc covers what the patch does, why it's needed, and why it's safe.
+Building BeanTensor's CUDA backend (`-DBEANTENSOR_BACKEND=CUDA`) on a current Linux distro requires patching one CUDA toolkit header. This doc covers what the patch does, why it's needed, and why it's safe.
 
 The repo enforces it. `Verifications/cuda_glibc_noexcept.sh` runs on every CUDA-configured build and fails the build, printing the exact fix command, if the toolkit header is unpatched. You can't silently build a broken configuration.
 
@@ -54,4 +54,4 @@ The declarations have to agree, and glibc is the system C library, so the CUDA h
 ## Caveats
 
 - The patch is per machine, per toolkit install. A fresh CUDA 12.9 installation needs it re-applied. If you forget, the build fails and prints the command. That's intentional.
-- HIP/ROCm and CPU-only builds are unaffected. This applies only to `-DUSE_CUDA=ON` on distros with glibc >= 2.41.
+- HIP/ROCm and CPU-only builds are unaffected. This applies only to `-DBEANTENSOR_BACKEND=CUDA` on distros with glibc >= 2.41.

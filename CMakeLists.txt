@@ -1,19 +1,33 @@
 cmake_minimum_required(VERSION 4.2)
 
-option(USE_HIP "Build with AMD ROCM" OFF)
-option(USE_CUDA "Build with NVIDIA CUDA" OFF)
+set(BEANTENSOR_BACKEND "CPU" CACHE STRING "GPU backend: CPU, CUDA, or HIP")
+set_property(CACHE BEANTENSOR_BACKEND PROPERTY STRINGS CPU CUDA HIP)
 option(USE_STRIX_HALO "Build with Xilinx StrixHalo NPU backend" OFF)
 option(BUILD_PYTHON_BINDINGS "Build the pybind11 'beantensor' Python module (requires pybind11 from pip)" OFF)
 
-if (USE_HIP AND USE_CUDA)
-    message(FATAL_ERROR "USE_HIP and USE_CUDA are mutually exclusive — enable only one.")
+string(TOUPPER "${BEANTENSOR_BACKEND}" BEANTENSOR_BACKEND)
+if (NOT BEANTENSOR_BACKEND MATCHES "^(CPU|CUDA|HIP)$")
+    message(FATAL_ERROR "BEANTENSOR_BACKEND must be CPU, CUDA, or HIP (got '${BEANTENSOR_BACKEND}').")
 endif()
+# Cache entries from the old boolean-flag interface are inert; a stale
+# USE_CUDA=ON must not look like it selected a backend.
+if (DEFINED CACHE{USE_CUDA} OR DEFINED CACHE{USE_HIP})
+    message(WARNING "USE_CUDA/USE_HIP were replaced by -DBEANTENSOR_BACKEND=CPU|CUDA|HIP; the cached entries are ignored.")
+endif()
+set(USE_CUDA OFF)
+set(USE_HIP OFF)
+if (BEANTENSOR_BACKEND STREQUAL "CUDA")
+    set(USE_CUDA ON)
+elseif (BEANTENSOR_BACKEND STREQUAL "HIP")
+    set(USE_HIP ON)
+endif()
+
 if (USE_HIP AND WIN32)
     # The HIP backend hard-requires rocBLAS (find_package(rocblas REQUIRED)),
     # which AMD does not ship for Windows. Fail here, before project()
     # enables the HIP language and CMake goes hunting for a ROCm clang that
     # does not exist on this platform either.
-    message(FATAL_ERROR "The HIP backend is Linux-only: it requires rocBLAS, which AMD does not ship for Windows. Build CPU-only (drop both flags) or use USE_CUDA=ON instead.")
+    message(FATAL_ERROR "The HIP backend is Linux-only: it requires rocBLAS, which AMD does not ship for Windows. Build CPU-only (the default) or use -DBEANTENSOR_BACKEND=CUDA instead.")
 endif()
 if (NOT USE_HIP AND NOT USE_CUDA AND NOT USE_STRIX_HALO)
     message(STATUS "No GPU backend selected — building CPU-only.")
@@ -73,7 +87,7 @@ if (USE_CUDA)
     project(BeanTensorV5 LANGUAGES CXX CUDA)
     set(CMAKE_CUDA_STANDARD 20)
     if (CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 12.9)
-        message(FATAL_ERROR "CUDA backend requires nvcc >= 12.9 (found ${CMAKE_CUDA_COMPILER_VERSION}). Install the CUDA 12.9 toolkit or build with USE_CUDA=OFF.")
+        message(FATAL_ERROR "CUDA backend requires nvcc >= 12.9 (found ${CMAKE_CUDA_COMPILER_VERSION}). Install the CUDA 12.9 toolkit or build with -DBEANTENSOR_BACKEND=CPU.")
     endif()
     if (CMAKE_CUDA_COMPILER_VERSION VERSION_GREATER_EQUAL 13.0 AND "70" IN_LIST CMAKE_CUDA_ARCHITECTURES)
         message(FATAL_ERROR "CUDA 13 dropped sm_70 (Volta) support and CMAKE_CUDA_ARCHITECTURES requests 70 (found nvcc ${CMAKE_CUDA_COMPILER_VERSION}). Remove 70 from CMAKE_CUDA_ARCHITECTURES or pin the CUDA 12.9 toolkit.")

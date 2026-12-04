@@ -6,7 +6,7 @@ BeanTensor is a from-scratch C++23 tensor and machine-learning framework with CP
 
 ## Build
 
-BeanTensor builds for exactly one GPU backend, or none at all for a CPU-only build. A bare configure builds CPU-only; pass the backend flags explicitly for GPU:
+BeanTensor builds for exactly one GPU backend, or none at all for a CPU-only build. A bare configure builds CPU-only; select a GPU backend with `-DBEANTENSOR_BACKEND`:
 
 ```bash
 # CPU only
@@ -14,10 +14,10 @@ cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 
 # CUDA
-cmake -B build -S . -DUSE_CUDA=ON -DUSE_HIP=OFF -DCMAKE_BUILD_TYPE=Release
+cmake -B build -S . -DBEANTENSOR_BACKEND=CUDA -DCMAKE_BUILD_TYPE=Release
 
 # HIP/ROCm
-cmake -B build -S . -DUSE_HIP=ON -DUSE_CUDA=OFF -DCMAKE_BUILD_TYPE=Release
+cmake -B build -S . -DBEANTENSOR_BACKEND=HIP -DCMAKE_BUILD_TYPE=Release
 ```
 
 Add `-DBUILD_TESTING=ON` to build the test suite.

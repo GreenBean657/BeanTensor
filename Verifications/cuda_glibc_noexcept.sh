@@ -25,13 +25,13 @@ if [[ -z "$BUILD" || ! -f "$CACHE" ]]; then
     echo "cuda_glibc_noexcept_sh ERROR: cannot read '$CACHE' - a check that can't run is a failure." >&2
     exit 2
 fi
-if ! grep -q '^USE_CUDA:BOOL=ON$' "$CACHE"; then
+if ! grep -q '^BEANTENSOR_BACKEND:STRING=CUDA$' "$CACHE"; then
     exit 0
 fi
 
 HEADER="/usr/local/cuda-12.9/targets/x86_64-linux/include/crt/math_functions.h"
 if [[ ! -f "$HEADER" ]]; then
-    echo "cuda_glibc_noexcept_sh ERROR: USE_CUDA=ON but CUDA 12.9 header '$HEADER' not found." >&2
+    echo "cuda_glibc_noexcept_sh ERROR: BEANTENSOR_BACKEND=CUDA but CUDA 12.9 header '$HEADER' not found." >&2
     exit 2
 fi
 

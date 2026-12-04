@@ -9,7 +9,7 @@ BeanTensor is a from-scratch C++23 tensor and machine-learning framework that ru
 
 ## Backends and CPU-feature dispatch
 
-A build targets exactly one GPU backend, or none at all. Pass both flags explicitly so the CMake default never chooses for you: `-DUSE_CUDA=ON -DUSE_HIP=OFF`, `-DUSE_HIP=ON -DUSE_CUDA=OFF`, or both off for a CPU-only build. GPU tensors live on `Device::GPU`; CPU tensors live on `Device::CPU`. `Tensor::to()` moves a tensor between CPU and GPU. See [Device transfers and failure atomicity](#device-transfers-and-failure-atomicity) below for the exact state machine.
+A build targets exactly one GPU backend, or none at all, selected with `-DBEANTENSOR_BACKEND=CUDA` or `-DBEANTENSOR_BACKEND=HIP`; the default `CPU` builds with no GPU backend. GPU tensors live on `Device::GPU`; CPU tensors live on `Device::CPU`. `Tensor::to()` moves a tensor between CPU and GPU. See [Device transfers and failure atomicity](#device-transfers-and-failure-atomicity) below for the exact state machine.
 
 CPU kernels compile scalar, AVX2, and AVX-512 variants in the same binary and select one at runtime through `IncludedCPUFeatures()`. Do not perform your own CPU feature checks.
 
@@ -27,7 +27,7 @@ The opt-in `beantensor` extension module (`Bindings/pybind_module.cpp`, built wi
 [`docs/python-api.md`](python-api.md).
 
 ```bash
-cmake -B <build-dir> -S . -DUSE_CUDA=OFF -DUSE_HIP=OFF \
+cmake -B <build-dir> -S . -DBEANTENSOR_BACKEND=CPU \
       -DBUILD_TESTING=ON -DBUILD_PYTHON_BINDINGS=ON -DCMAKE_BUILD_TYPE=Release -G Ninja
 cmake --build <build-dir> --target beantensor --parallel
 PYTHONPATH=<build-dir>/Bindings python3 python/digits.py

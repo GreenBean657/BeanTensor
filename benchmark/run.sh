@@ -26,7 +26,7 @@ LOG="benchmark/results/${STAMP}.log"
 } >> "$LOG"
 
 echo "== CPU build =="
-cmake -S . -B scratch/build-bench-cpu -DUSE_CUDA=OFF -DUSE_HIP=OFF -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -G Ninja
+cmake -S . -B scratch/build-bench-cpu -DBEANTENSOR_BACKEND=CPU -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -G Ninja
 cmake --build scratch/build-bench-cpu --target BeanTensorV5Benchmarks -j "$JOBS"
 
 echo "== CPU benchmarks =="
