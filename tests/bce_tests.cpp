@@ -10,8 +10,8 @@
  * gradients away from the clamp kink, non-unit upstream, autograd chains,
  * repeated backward accumulation, per-call grad_dtype probes, SGD/Adam
  * loss-decrease smoke, and CPU/GPU parity when a backend is present.
- * @version 0.1.1
- * @date 2026-12-03
+ * @version 0.1.2
+ * @date 2026-12-05
  */
 #include <cmath>
 #include <cstdint>
@@ -319,8 +319,8 @@ static void test_bce_g_clamp(const Device dev) {
     loss.backward(DType::Float32);
     // p=0, y=0: clamped to eps=1e-7; grad = (1-0)/(1-1e-7) - 0/1e-7 = ~1 / 2.
     // p=1, y=1: clamped to 1-eps; grad = 0/(eps) - 1/(1-eps) = ~-1 / 2.
-    CHECK(near64(pred.gradient().at<float32_t>({0}), float64_t{1.0f / (1.0f - 1e-7f) / 2.0f}, float64_t{1e-6f}));
-    CHECK(near64(pred.gradient().at<float32_t>({1}), float64_t{-1.0f / (1.0f - 1e-7f) / 2.0f}, float64_t{1e-6f}));
+    CHECK(near64(pred.gradient().at<float32_t>({0}), static_cast<float64_t>(1.0f / (1.0f - 1e-7f) / 2.0f), static_cast<float64_t>(1e-6f)));
+    CHECK(near64(pred.gradient().at<float32_t>({1}), static_cast<float64_t>(-1.0f / (1.0f - 1e-7f) / 2.0f), static_cast<float64_t>(1e-6f)));
 }
 
 // =====================================================================
@@ -631,7 +631,7 @@ static void test_bce_repeated_accumulation(const Device dev) {
     loss2.backward(DType::Float32);
     // Gradients should be doubled after two identical backward calls.
     for (auto i = size_t{0}; i < 2; ++i) {
-        CHECK(near64(pred.gradient().at<float32_t>({i}), float64_t{2.0f * g0.at<float32_t>({i})}, float64_t{1e-6f}));
+        CHECK(near64(pred.gradient().at<float32_t>({i}), static_cast<float64_t>(2.0f * g0.at<float32_t>({i})), static_cast<float64_t>(1e-6f)));
     }
 }
 
@@ -685,7 +685,7 @@ static void test_bce_sgd_smoke(const Device dev) {
             first = static_cast<float64_t>(loss.at<float32_t>({0}));
         }
         loss.backward(DType::Float32);
-        w.sgd_step(float64_t{0.5f});
+        w.sgd_step(static_cast<float64_t>(0.5f));
         w.zero_grad();
     }
     auto prob = w.sigmoid();
@@ -730,14 +730,14 @@ static void test_bce_free_functions() {
     target.set<float32_t>({1}, 0.0f);
     auto loss1 = BeanTensor::Loss::bce(pred, target);
     auto loss2 = pred.bce(target);
-    CHECK(near64(loss1.at<float32_t>({0}), loss2.at<float32_t>({0}), float64_t{1e-6f}));
+    CHECK(near64(loss1.at<float32_t>({0}), loss2.at<float32_t>({0}), static_cast<float64_t>(1e-6f)));
 
     auto logits = Tensor({2}, DType::Float32, Device::CPU);
     logits.set<float32_t>({0}, 0.0f);
     logits.set<float32_t>({1}, 2.0f);
     auto loss3 = BeanTensor::Loss::bce_with_logits(logits, target);
     auto loss4 = logits.bce_with_logits(target);
-    CHECK(near64(loss3.at<float32_t>({0}), loss4.at<float32_t>({0}), float64_t{1e-6f}));
+    CHECK(near64(loss3.at<float32_t>({0}), loss4.at<float32_t>({0}), static_cast<float64_t>(1e-6f)));
 }
 
 // =====================================================================
@@ -761,7 +761,7 @@ static void test_bce_gpu_parity() {
     auto loss_cpu = pred_cpu.bce(target_cpu);
     auto loss_gpu = pred_gpu.bce(target_gpu);
     loss_gpu.sync();
-    CHECK(near64(loss_cpu.at<float32_t>({0}), loss_gpu.at<float32_t>({0}), float64_t{1e-4f}));
+    CHECK(near64(loss_cpu.at<float32_t>({0}), loss_gpu.at<float32_t>({0}), static_cast<float64_t>(1e-4f)));
 
     pred_cpu = Tensor({8}, DType::Float32, Device::CPU, true);
     target_cpu = Tensor({8}, DType::Float32, Device::CPU, false);
@@ -781,7 +781,7 @@ static void test_bce_gpu_parity() {
     auto loss_c = pred_cpu.bce(target_cpu);
     loss_c.backward(DType::Float32);
     for (auto i = size_t{0}; i < 8; ++i) {
-        CHECK(near64(grad_gpu.at<float32_t>({i}), pred_cpu.gradient().at<float32_t>({i}), float64_t{1e-4f}));
+        CHECK(near64(grad_gpu.at<float32_t>({i}), pred_cpu.gradient().at<float32_t>({i}), static_cast<float64_t>(1e-4f)));
     }
 }
 
@@ -802,7 +802,7 @@ static void test_bce_logits_gpu_parity() {
     auto loss_cpu = logits_cpu.bce_with_logits(target_cpu);
     auto loss_gpu = logits_gpu.bce_with_logits(target_gpu);
     loss_gpu.sync();
-    CHECK(near64(loss_cpu.at<float32_t>({0}), loss_gpu.at<float32_t>({0}), float64_t{1e-4f}));
+    CHECK(near64(loss_cpu.at<float32_t>({0}), loss_gpu.at<float32_t>({0}), static_cast<float64_t>(1e-4f)));
 
     logits_cpu = Tensor({8}, DType::Float32, Device::CPU, true);
     target_cpu = Tensor({8}, DType::Float32, Device::CPU, false);
@@ -822,7 +822,7 @@ static void test_bce_logits_gpu_parity() {
     auto loss_c = logits_cpu.bce_with_logits(target_cpu);
     loss_c.backward(DType::Float32);
     for (auto i = size_t{0}; i < 8; ++i) {
-        CHECK(near64(grad_gpu.at<float32_t>({i}), logits_cpu.gradient().at<float32_t>({i}), float64_t{1e-4f}));
+        CHECK(near64(grad_gpu.at<float32_t>({i}), logits_cpu.gradient().at<float32_t>({i}), static_cast<float64_t>(1e-4f)));
     }
 }
 

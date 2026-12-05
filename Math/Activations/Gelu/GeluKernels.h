@@ -15,8 +15,8 @@
  *   x >= +c -> x, x <= -c -> 0,
  *   with c chosen where erf(c/sqrt(2)) rounds to +1 in the compute width
  *   (c = 5.7 for FP32, c = 9.0 for FP64).
- * @version 0.1.1
- * @date 2026-12-03
+ * @version 0.1.2
+ * @date 2026-12-05
  */
 #pragma once
 
@@ -98,7 +98,7 @@ namespace BeanTensor::Math::Activations {
             if constexpr (std::is_same_v<T, float32_t>) {
                 return T{5.7f};
             } else {
-                return T{9.0f};
+                return T{9.0};
             }
         }
 

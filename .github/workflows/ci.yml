@@ -1,7 +1,3 @@
-# CI — CPU build + test matrix.
-# HIP/CUDA jobs intentionally absent: GitHub-hosted runners have no AMD/NVIDIA
-# GPUs. Compile/run coverage for GPU backends stays local until a self-hosted
-# runner exists.
 name: ci
 
 permissions:

@@ -5,8 +5,8 @@
  *
  * Covers reshape, sgd_update/sgd_step, sum and argmax across the full dtype family (CPU threaded + SIMD tiers),
  * and the GPU (CUDA/HIP) paths for all four ops when a backend and device exist.
- * @version 0.4.1
- * @date 2026-12-03
+ * @version 0.4.2
+ * @date 2026-12-05
  */
 #include <cmath>
 #include <cstdint>
@@ -936,7 +936,7 @@ static void test_sum_avx2_kernels() {
         try {
             // All ones: every partial sum is an exact small integer, so the
             // tree order is irrelevant and the result must be exact.
-            CHECK(near(sr::sum_f32_range_avx2(ones.data(), 0, n), static_cast<float32_t>(n), 0.0f));
+            CHECK(near(sr::sum_f32_range_avx2(ones.data(), 0, n), static_cast<float32_t>(n), static_cast<float64_t>(0.0f)));
         } catch (const BeanTensor::ErrorHandling::CPUIllegalInstruction&) {
             CHECK(!hw_avx2);
         }

@@ -1,0 +1,48 @@
+# CUDA tests on a PantheonSim-simulated RTX 4090
+name: nvidia-rtx4090
+
+permissions:
+  contents: read
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # actions/checkout v6.0.3
+
+      - uses: pantheongpu/pantheonsim@fab6b3547dc74c4e8170e89d2950dd6db98da582
+        with:
+          gpu: nvidia/rtx4090
+          cuda-toolkit: '13.0'
+          library-path: 'false'
+          build-tests: 'false'
+
+      - name: Toolchain (g++-14 for C++23, cmake >= 4.2 required by CMakeLists)
+        run: |
+          sudo apt-get install -y g++-14
+          python3 -m pip install --user "cmake>=4.2"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Configure (CUDA, sm_89)
+        env:
+          CXX: g++-14
+        run: |
+          cmake -S . -B build \
+            -DBEANTENSOR_BACKEND=CUDA \
+            -DBUILD_TESTING=ON \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CUDA_ARCHITECTURES=89
+
+      - name: Build
+        run: cmake --build build -j "$(nproc)"
+
+      - name: MNIST data (datasets/ is gitignored; the mnist_demo ctest reads it)
+        run: ./fetch_mnist.sh
+
+      - name: Test
+        run: vgpu run ctest --test-dir build --output-on-failure -j1

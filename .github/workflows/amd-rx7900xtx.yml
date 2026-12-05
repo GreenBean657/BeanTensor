@@ -1,0 +1,60 @@
+# HIP tests on a PantheonSim-simulated RX 7900 XTX
+name: amd-rx7900xtx
+
+permissions:
+  contents: read
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # actions/checkout v6.0.3
+
+      - uses: pantheongpu/pantheonsim@fab6b3547dc74c4e8170e89d2950dd6db98da582
+        with:
+          gpu: amd/rx7900xtx
+          build-tests: 'false'
+
+      - name: ROCm libraries BeanTensor links
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends rocblas-dev comgr hsa-rocr
+
+      - name: Toolchain (cmake >= 4.2 required by CMakeLists)
+        run: |
+          python3 -m pip install --user "cmake>=4.2"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Configure (HIP, gfx1100)
+        run: |
+          sed -i 's/--offload-arch=native/--offload-arch=gfx1100/g' CMakeLists.txt
+          cmake -S . -B build \
+            -DBEANTENSOR_BACKEND=HIP \
+            -DBUILD_TESTING=ON \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER=/opt/rocm/lib/llvm/bin/amdclang++ \
+            -DCMAKE_HIP_COMPILER=/opt/rocm/lib/llvm/bin/amdclang++ \
+            -DCMAKE_HIP_PLATFORM=amd \
+            -DCMAKE_HIP_ARCHITECTURES=gfx1100 \
+            -DCMAKE_CXX_FLAGS="-D__HIP_PLATFORM_AMD__ -fno-vectorize -fno-slp-vectorize" \
+            -DCMAKE_HIP_FLAGS="-fno-vectorize -fno-slp-vectorize"
+
+      - name: Build
+        run: cmake --build build -j "$(nproc)"
+
+      - name: MNIST data (datasets/ is gitignored; the mnist_demo ctest reads it)
+        run: ./fetch_mnist.sh
+
+      - name: Test
+        run: |
+          # rocblas's deps reinstall the real HIP runtime over the simulator's
+          # substitution; point the sonames back at the shim before testing.
+          hip=$(readlink -f "$VGPU_SHIM_DIR/libamdhip64.so.6")
+          for n in libamdhip64.so libamdhip64.so.6 libamdhip64.so.7; do sudo ln -sfn "$hip" "/opt/rocm/lib/$n"; done
+          export LD_LIBRARY_PATH="/opt/rocm/lib:$LD_LIBRARY_PATH"
+          ctest --test-dir build --output-on-failure -j1

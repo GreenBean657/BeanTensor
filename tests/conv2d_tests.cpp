@@ -8,8 +8,8 @@
  * the bias=false overload, shape/dtype/device validation errors, backward
  * dx/dW/db against finite differences, He fan-in initialization determinism
  * plus zero bias, and the Module registry/adam_step contract.
- * @version 0.2.1
- * @date 2026-12-03
+ * @version 0.2.2
+ * @date 2026-12-05
  */
 #include <cmath>
 #include <cstdint>
@@ -403,7 +403,7 @@ static bool test_init() {
         };
         const auto va = static_cast<float64_t>(wa.at<float32_t>(idx));
         const auto vb = static_cast<float64_t>(wb.at<float32_t>(idx));
-        if (!near64(static_cast<float32_t>(va), static_cast<float32_t>(vb), float64_t{1e-7f})) {
+        if (!near64(static_cast<float32_t>(va), static_cast<float32_t>(vb), static_cast<float64_t>(1e-7f))) {
             return false;
         }
         if (std::fabs(va) > bound) {
@@ -413,10 +413,10 @@ static bool test_init() {
 
     const auto bn = numel_of(tensor_shape(ba));
     for (auto i = size_t{0}; i < bn; ++i) {
-        if (!near64(ba.at<float32_t>({i}), 0.0f, float64_t{1e-7f})) {
+        if (!near64(ba.at<float32_t>({i}), 0.0f, static_cast<float64_t>(1e-7f))) {
             return false;
         }
-        if (!near64(bb.at<float32_t>({i}), 0.0f, float64_t{1e-7f})) {
+        if (!near64(bb.at<float32_t>({i}), 0.0f, static_cast<float64_t>(1e-7f))) {
             return false;
         }
     }
