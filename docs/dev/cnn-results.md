@@ -38,8 +38,7 @@ comparison/.venv/bin/python comparison/cnn_pytorch.py
 
 ## Results (2026-11-29, full set: 60000 train / 10000 test, HEAD 9004fe6): PASS — the recorded GPU miss was an init-lottery artifact
 
-Environment: RTX 4060 Laptop GPU (sm_89), CUDA 12.9, host compiler g++-13. `nvidia-smi`/NVML were unusable on this box (kernel module 595.71.05 vs userspace 620.70 mismatch) but the CUDA runtime itself was healthy, so the benchmarks ran normally. One build-dir fix was required: `cmake-build-release` carried a stale `CMAKE_CUDA_ARCHITECTURES=52`, and HEAD's avgpool2d backward uses `double atomicAdd` (sm_60+), which cannot compile for sm_52. The build dir was reconfigured with `-DCMAKE_CUDA_ARCHITECTURES='70;86'` — the CMakeLists default — with no source changes. CPU build: `scratch/build-cpu` (USE_CUDA=OFF, USE_HIP=OFF, Release).
-
+Environment: RTX 4060 Laptop GPU (sm_89), CUDA 12.9, host compiler g++-13. `nvidia-smi`/NVML were unusable on this box (kernel module 595.71.05 vs userspace 620.70 mismatch) but the CUDA runtime itself was healthy, so the benchmarks ran normally. One build-dir fix was required: `cmake-build-release` carried a stale `CMAKE_CUDA_ARCHITECTURES=52`, and HEAD's avgpool2d backward uses `double atomicAdd` (sm_60+), which cannot compile for sm_52. The build dir was reconfigured with `-DCMAKE_CUDA_ARCHITECTURES='70;86'` — the CMakeLists default — with no source changes.
 The stock benchmark, run exactly as recorded in the 2026-11-06 section, produces:
 
 | framework | backend | test accuracy | wall |
@@ -90,8 +89,6 @@ comparison/.venv/bin/python comparison/cnn_pytorch.py
 # CUDA, twice:
 ctest --test-dir cmake-build-release -R '^mnist_cnn_full$' -V
 ctest --test-dir cmake-build-release -R '^mnist_cnn_full$' -V
-# PyTorch CUDA (scratch venv, torch 2.13.0+cu129):
-ctest --test-dir cmake-build-release -R '^mnist_pytorch_cuda$' -V
 ```
 
 ## Enabling note: pool scheduler fixes this demo forced

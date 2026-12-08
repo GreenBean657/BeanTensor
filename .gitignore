@@ -18,5 +18,4 @@ comparison/perf-results/
 datasets/
 digits_mlp.bt
 docs/doxygen/
-tmp/
 tmp

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 4.2)
 
 set(BEANTENSOR_BACKEND "CPU" CACHE STRING "GPU backend: CPU, CUDA, or HIP")
 set_property(CACHE BEANTENSOR_BACKEND PROPERTY STRINGS CPU CUDA HIP)
-option(USE_STRIX_HALO "Build with Xilinx StrixHalo NPU backend" OFF)
+option(USE_STRIX_HALO "Build with StrixHalo NPU backend" OFF)
 option(BUILD_PYTHON_BINDINGS "Build the pybind11 'beantensor' Python module (requires pybind11 from pip)" OFF)
 
 string(TOUPPER "${BEANTENSOR_BACKEND}" BEANTENSOR_BACKEND)
@@ -670,7 +670,7 @@ elseif (USE_HIP)
             Math/Autograd/BatchNormG/BatchNormGHIP.cpp
     )
 elseif(USE_STRIX_HALO)
-    message(FATAL_ERROR "NotImplementedError - Core Sources")
+    message(FATAL_ERROR "Not yet added (Strix Halo), so must abort.")
 endif()
 
 add_library(BeanTensorV5Core STATIC ${CORE_SOURCES})

@@ -210,13 +210,9 @@ static void test_avx512_runtime_gate() {
         src[i] = static_cast<float32_t>(i) * 0.5f;
     }
 
-    // The Accelerated targets compile these kernels in even when the CPU
-    // lacks AVX512BF16, and the runtime gate's answer is only authoritative
-    // inside the kernel TU (this TU's compile flags must not decide it).
-    // A CPUIllegalInstruction means the gate refused — the CPU lacks
-    // AVX512BF16 and dst must be untouched. Reaching the result checks means
-    // the gate let the kernels run — the conversion must then be exact. Both
-    // outcomes pass; a wrong answer or a missing refusal fails.
+    // The kernels are always compiled in; the runtime gate inside the kernel
+    // TU decides if they may run, so both outcomes pass: CPUIllegalInstruction
+    // with dst untouched, or a bit-exact conversion. Anything else fails.
     try {
         std::atomic flag{false};
         for (const auto futures = BeanTensor::Intrinsics::detail::avx512_fp32_to_bf16(src, dst, 16, flag, ConversionClampMethod::PERMISSIVE); auto& f : futures) {

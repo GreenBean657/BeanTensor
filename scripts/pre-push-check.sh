@@ -3,10 +3,10 @@
 # anything reaches the remote; any failure refuses the push with the evidence.
 # Phases exist because each one caught (or would have caught) a real incident:
 #   A. tree clean           — uncommitted stragglers do not get left behind
-#   B. history shape        — the pushed range is the shape we intend (one commit
-#                             ahead of origin/main by default; merge commits in
-#                             the range are refused — they are how dead branch
-#                             names leak into public history)
+#   B. history shape        — main is refused outright (final versions land via
+#                             PR since 1.0.0-rc1); any other branch pushes freely.
+#                             Merge commits in the range are refused — they are
+#                             how dead branch names leak into public history
 #   C. message + tree audit — no agentic tooling markers in commit messages or
 #                             tracked files (project-instructions references,
 #                             mission IDs, orchestration vocabulary)
@@ -17,6 +17,11 @@
 #                             CI runs) + platform loop + gated HIP run
 #                             (any test failure refuses the push outright)
 # Bypass for a deliberate exception: BEANTENSOR_SKIP_PREPUSH=1 (the hook warns).
+# Lighter exception: BEANTENSOR_LIGHT_PUSH=1 runs phases A-D but skips the test
+# matrix (E) — for WIP branch pushes where CI or a later full-gate push is the
+# test checkpoint.
+
+# MSYS2 emulates /proc/, none of this should fail on windows even if it uses Linux references.
 set -uo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
@@ -47,13 +52,15 @@ fi
 # ---- B. history shape ----
 phase "B. history shape"
 BRANCH="$(git branch --show-current)"
-pass "on branch '$BRANCH'"
+if [[ "$BRANCH" == "main" ]]; then
+    fail "on branch 'main' — main is final-version-only since 1.0.0-rc1; push a branch and open a PR"
+else
+    pass "on branch '${BRANCH:-detached HEAD}'"
+fi
 RANGE="$(git rev-parse origin/main 2>/dev/null)..HEAD"
 AHEAD="$(git rev-list --count "$RANGE")"
 if [[ "$AHEAD" == "0" ]]; then
-    fail "nothing to push"
-elif [[ "$AHEAD" != "1" && "${BEANTENSOR_ALLOW_MULTICOMMIT:-0}" != "1" ]]; then
-    fail "$AHEAD commits ahead of origin/main; the house shape is ONE commit (set BEANTENSOR_ALLOW_MULTICOMMIT=1 to declare this is intentional)"
+    pass "no commits ahead of origin/main (ref-only push)"
 else
     pass "$AHEAD commit(s) ahead of origin/main"
 fi
@@ -105,13 +112,30 @@ else
 fi
 
 # ---- E. tests on the exact tree ----
+if [[ "${BEANTENSOR_LIGHT_PUSH:-0}" == "1" ]]; then
+    phase "E. test matrix — SKIPPED (BEANTENSOR_LIGHT_PUSH=1)"
+    echo "light push declared: tests not run locally; CI or a later full-gate push is the checkpoint"
+else
 phase "E. test matrix"
 BUILD=scratch/build-verify-fresh
 # Unconditional configure: an existing cache from an older flag set must not
 # silently narrow the matrix (BUILD_PYTHON_BINDINGS=ON makes ctest register
 # the Python suites — btui_logic/btui_ui/bindings_smoke — that CI runs but a
 # bindings-off build skips). Configure is idempotent on an unchanged tree.
-cmake -S . -B "$BUILD" -DBEANTENSOR_BACKEND=CPU -DBUILD_TESTING=ON -DBUILD_PYTHON_BINDINGS=ON -DCMAKE_BUILD_TYPE=Release > /dev/null 2>&1
+# Ninja is forced when available: the script's binary paths assume a
+# single-config layout, and the Windows default generator (Visual Studio) is
+# multi-config — there the build type is ignored and binaries land in a
+# Release/ subdirectory the platform loop cannot find.
+GEN_ARGS=()
+if command -v ninja > /dev/null 2>&1; then
+    GEN_ARGS=(-G Ninja)
+fi
+# A cached configure from an earlier generator (e.g. a Visual Studio cache from
+# before Ninja was forced) cannot be re-configured in place; start it fresh.
+if [[ -f "$BUILD/CMakeCache.txt" ]] && ! grep -q '^CMAKE_GENERATOR:INTERNAL=Ninja$' "$BUILD/CMakeCache.txt" && [[ ${#GEN_ARGS[@]} -gt 0 ]]; then
+    rm -rf "$BUILD"
+fi
+cmake -S . -B "$BUILD" "${GEN_ARGS[@]}" -DBEANTENSOR_BACKEND=CPU -DBUILD_TESTING=ON -DBUILD_PYTHON_BINDINGS=ON -DCMAKE_BUILD_TYPE=Release > /dev/null 2>&1
 BUILD_LOG="$BUILD/pre-push-build.log"
 BUILD_OK=1
 cmake --build "$BUILD" -j "$JOBS" >"$BUILD_LOG" 2>&1 || BUILD_OK=0
@@ -147,6 +171,7 @@ if [[ -f scratch/build-soak-hip/CMakeCache.txt ]]; then
         fail "HIP ctest:"; echo "$HIP_OUT" | tail -3
     fi
 fi
+fi # BEANTENSOR_LIGHT_PUSH
 
 phase "SUMMARY"
 if [[ "$FAIL" == "0" ]]; then
